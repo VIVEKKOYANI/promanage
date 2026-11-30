@@ -1,3 +1,11 @@
+
+/**
+ * Organization Model
+ *
+ * Stores organization information for the ProManage
+ * multi-tenant SaaS application.
+ */
+
 import mongoose, { Schema, Document } from "mongoose";
 
 export interface IOrganization extends Document {
@@ -8,6 +16,7 @@ export interface IOrganization extends Document {
 
 const organizationSchema = new Schema<IOrganization>(
   {
+    // Organization display name
     name: {
       type: String,
       required: true,
@@ -16,25 +25,29 @@ const organizationSchema = new Schema<IOrganization>(
       maxlength: 100
     },
 
+    // Unique URL-friendly organization identifier
     slug: {
       type: String,
       required: true,
       unique: true,
       lowercase: true,
-      trim: true
+      trim: true,
+      minlength: 2,
+      maxlength: 120
     },
 
+    // Allows administrators to activate or deactivate an organization
     isActive: {
       type: Boolean,
-      default: true
+      default: true,
+      required: true
     }
   },
   {
-    timestamps: true
+    timestamps: true,
+    versionKey: false
   }
 );
-
-organizationSchema.index({ slug: 1 }, { unique: true });
 
 const Organization = mongoose.model<IOrganization>(
   "Organization",
