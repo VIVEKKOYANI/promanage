@@ -6,6 +6,9 @@ import cookieParser from "cookie-parser";
 import morgan from "morgan";
 import rateLimit from "express-rate-limit";
 
+import authRoutes from "./routes/auth.routes.js";
+import { errorHandler } from "./middleware/error.middleware.js";
+
 import { env } from "./config/env.js";
 
 const app = express();
@@ -60,5 +63,12 @@ app.get("/api/health", (_req, res) => {
     timestamp: new Date().toISOString()
   });
 });
+
+// Authentication Routes
+app.use("/api/auth", authRoutes);
+
+// Global Error Handler
+// Always register this after all routes.
+app.use(errorHandler);
 
 export default app;
