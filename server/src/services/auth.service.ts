@@ -15,6 +15,7 @@ import User from "../models/User.js";
 import Organization from "../models/Organization.js";
 
 import type { RegisterInput } from "../validators/auth.validator.js";
+import { AppError } from "../utils/AppError.js";
 
 const SALT_ROUNDS = 12;
 
@@ -45,8 +46,11 @@ export const registerOrganization = async (
   const existingUser = await User.findOne({ email });
 
   if (existingUser) {
-    throw new Error("EMAIL_ALREADY_EXISTS");
-  }
+  throw new AppError(
+    "Email is already registered",
+    409
+  );
+}
 
   // Hash password before storing it.
   const hashedPassword = await bcrypt.hash(
@@ -129,13 +133,16 @@ export const registerOrganization = async (
   } catch (error: unknown) {
     // Handle duplicate email or slug conflicts.
     if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      error.code === 11000
-    ) {
-      throw new Error("EMAIL_OR_ORGANIZATION_CONFLICT");
-    }
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  error.code === 11000
+) {
+  throw new AppError(
+    "Email or organization already exists",
+    409
+  );
+}
 
     throw error;
   } finally {
