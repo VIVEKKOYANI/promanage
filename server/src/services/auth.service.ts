@@ -1,4 +1,3 @@
-
 /**
  * Authentication Service
  *
@@ -11,9 +10,11 @@ import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import slugify from "slugify";
 import jwt from "jsonwebtoken";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import User from "../models/User.js";
 import Organization from "../models/Organization.js";
+import RefreshToken from "../models/RefreshToken.js";
 
 import type { RegisterInput } from "../validators/auth.validator.js";
 import type { LoginInput } from "../validators/auth.validator.js";
@@ -42,7 +43,7 @@ interface RegisterResult {
  * Registers a new organization and its first admin.
  */
 export const registerOrganization = async (
-  input: RegisterInput
+  input: RegisterInput,
 ): Promise<RegisterResult> => {
   const email = input.email.toLowerCase().trim();
 
@@ -50,24 +51,18 @@ export const registerOrganization = async (
   const existingUser = await User.findOne({ email });
 
   if (existingUser) {
-  throw new AppError(
-    "Email is already registered",
-    409
-  );
-}
+    throw new AppError("Email is already registered", 409);
+  }
 
   // Hash password before storing it.
-  const hashedPassword = await bcrypt.hash(
-    input.password,
-    SALT_ROUNDS
-  );
+  const hashedPassword = await bcrypt.hash(input.password, SALT_ROUNDS);
 
   // Generate a URL-friendly organization slug.
   const baseSlug =
     slugify(input.organizationName, {
       lower: true,
       strict: true,
-      trim: true
+      trim: true,
     }) || "organization";
 
   const session = await mongoose.startSession();
@@ -80,9 +75,7 @@ export const registerOrganization = async (
       let slug = baseSlug;
       let counter = 1;
 
-      while (
-        await Organization.exists({ slug }).session(session)
-      ) {
+      while (await Organization.exists({ slug }).session(session)) {
         slug = `${baseSlug}-${counter}`;
         counter++;
       }
@@ -92,10 +85,10 @@ export const registerOrganization = async (
         [
           {
             name: input.organizationName,
-            slug
-          }
+            slug,
+          },
         ],
-        { session }
+        { session },
       );
 
       // Create first user as organization admin.
@@ -106,10 +99,10 @@ export const registerOrganization = async (
             email,
             password: hashedPassword,
             role: "admin",
-            organizationId: organization._id
-          }
+            organizationId: organization._id,
+          },
         ],
-        { session }
+        { session },
       );
 
       // Return only safe public fields.
@@ -119,13 +112,13 @@ export const registerOrganization = async (
           name: user.name,
           email: user.email,
           role: user.role,
-          organizationId: organization._id.toString()
+          organizationId: organization._id.toString(),
         },
         organization: {
           id: organization._id.toString(),
           name: organization.name,
-          slug: organization.slug
-        }
+          slug: organization.slug,
+        },
       };
     });
 
@@ -137,23 +130,19 @@ export const registerOrganization = async (
   } catch (error: unknown) {
     // Handle duplicate email or slug conflicts.
     if (
-  typeof error === "object" &&
-  error !== null &&
-  "code" in error &&
-  error.code === 11000
-) {
-  throw new AppError(
-    "Email or organization already exists",
-    409
-  );
-}
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === 11000
+    ) {
+      throw new AppError("Email or organization already exists", 409);
+    }
 
     throw error;
   } finally {
     await session.endSession();
   }
 };
-
 
 /**
  * Login Service
@@ -175,10 +164,7 @@ export const loginUser = async (input: LoginInput) => {
   }
 
   // Verify password
-  const isPasswordValid = await bcrypt.compare(
-    input.password,
-    user.password
-  );
+  const isPasswordValid = await bcrypt.compare(input.password, user.password);
 
   // Prevent user enumeration by using the same error message
   if (!isPasswordValid) {
@@ -193,7 +179,7 @@ export const loginUser = async (input: LoginInput) => {
   // Check whether organization is active
   const organization = await Organization.findOne({
     _id: user.organizationId,
-    isActive: true
+    isActive: true,
   });
 
   if (!organization) {
@@ -205,13 +191,15 @@ export const loginUser = async (input: LoginInput) => {
     {
       sub: user._id.toString(),
       organizationId: user.organizationId.toString(),
-      role: user.role
+      role: user.role,
     },
     env.JWT_ACCESS_SECRET,
     {
-      expiresIn: "15m"
-    }
+      expiresIn: "15m",
+    },
   );
+
+  const refreshTokenData = await createRefreshToken(user._id.toString());
 
   // Return safe user data
   return {
@@ -220,10 +208,55 @@ export const loginUser = async (input: LoginInput) => {
       name: user.name,
       email: user.email,
       role: user.role,
-      organizationId: user.organizationId.toString()
+      organizationId: user.organizationId.toString(),
     },
     accessToken,
+    refreshToken: refreshTokenData.refreshToken,
     tokenType: "Bearer",
-    expiresIn: 900
+    expiresIn: 900,
+  };
+};
+
+/**
+ * Refresh Token Generator
+ *
+ * Generates a cryptographically secure refresh token,
+ * hashes it using SHA-256, and stores only the hash.
+ */
+
+const REFRESH_TOKEN_EXPIRY_DAYS = 30;
+
+const hashRefreshToken = (token: string): string => {
+  return createHash("sha256").update(token).digest("hex");
+};
+
+export const createRefreshToken = async (userId: string, familyId?: string) => {
+  // Generate secure random refresh token
+  const refreshToken = randomBytes(64).toString("hex");
+
+  // Hash the token before database storage
+  const tokenHash = hashRefreshToken(refreshToken);
+
+  // Generate or reuse token family ID
+  const tokenFamilyId = familyId ?? randomUUID();
+
+  // Calculate expiration date
+  const expiresAt = new Date(
+    Date.now() + REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000,
+  );
+
+  // Store hashed token in database
+  await RefreshToken.create({
+    userId,
+    tokenHash,
+    familyId: tokenFamilyId,
+    expiresAt,
+  });
+
+  // Return original token only to the application
+  return {
+    refreshToken,
+    familyId: tokenFamilyId,
+    expiresAt,
   };
 };
