@@ -10,11 +10,15 @@
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import slugify from "slugify";
+import jwt from "jsonwebtoken";
 
 import User from "../models/User.js";
 import Organization from "../models/Organization.js";
 
 import type { RegisterInput } from "../validators/auth.validator.js";
+import type { LoginInput } from "../validators/auth.validator.js";
+
+import { env } from "../config/env.js";
 import { AppError } from "../utils/AppError.js";
 
 const SALT_ROUNDS = 12;
@@ -148,4 +152,78 @@ export const registerOrganization = async (
   } finally {
     await session.endSession();
   }
+};
+
+
+/**
+ * Login Service
+ *
+ * Verifies user credentials and generates
+ * a secure JWT access token.
+ */
+
+export const loginUser = async (input: LoginInput) => {
+  const email = input.email.toLowerCase().trim();
+
+  // Find user and explicitly include password
+  const user = await User.findOne({ email }).select("+password");
+
+  // Use the same error for unknown email and wrong password
+  // Prevent user enumeration by using the same error message
+  if (!user) {
+    throw new AppError("Invalid email or password", 401);
+  }
+
+  // Verify password
+  const isPasswordValid = await bcrypt.compare(
+    input.password,
+    user.password
+  );
+
+  // Prevent user enumeration by using the same error message
+  if (!isPasswordValid) {
+    throw new AppError("Invalid email or password", 401);
+  }
+
+  // Check whether user is active
+  if (!user.isActive) {
+    throw new AppError("Your account is inactive", 403);
+  }
+
+  // Check whether organization is active
+  const organization = await Organization.findOne({
+    _id: user.organizationId,
+    isActive: true
+  });
+
+  if (!organization) {
+    throw new AppError("Organization is inactive", 403);
+  }
+
+  // Generate access token
+  const accessToken = jwt.sign(
+    {
+      sub: user._id.toString(),
+      organizationId: user.organizationId.toString(),
+      role: user.role
+    },
+    env.JWT_ACCESS_SECRET,
+    {
+      expiresIn: "15m"
+    }
+  );
+
+  // Return safe user data
+  return {
+    user: {
+      id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      organizationId: user.organizationId.toString()
+    },
+    accessToken,
+    tokenType: "Bearer",
+    expiresIn: 900
+  };
 };

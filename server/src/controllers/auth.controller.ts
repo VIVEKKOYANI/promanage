@@ -41,3 +41,45 @@ export const register = async (
     data: result
   });
 };
+
+
+/**
+ * Login Controller
+ *
+ * Handles user login requests and returns
+ * authentication details.
+ */
+
+import { loginSchema } from "../validators/auth.validator.js";
+import { loginUser } from "../services/auth.service.js";
+
+export const login = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  // 1. Validate login input
+  const validation = loginSchema.safeParse(req.body);
+
+  if (!validation.success) {
+    res.status(400).json({
+      success: false,
+      message: "Validation failed",
+      errors: validation.error.issues.map((issue) => ({
+        field: issue.path.join("."),
+        message: issue.message
+      }))
+    });
+
+    return;
+  }
+
+  // 2. Authenticate user
+  const result = await loginUser(validation.data);
+
+  // 3. Return login response
+  res.status(200).json({
+    success: true,
+    message: "Login successful",
+    data: result
+  });
+};
