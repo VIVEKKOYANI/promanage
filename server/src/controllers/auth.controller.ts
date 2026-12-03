@@ -10,8 +10,13 @@ import { env } from "../config/env.js";
 
 import type { Request, Response } from "express";
 
-import { registerSchema } from "../validators/auth.validator.js";
-import { registerOrganization } from "../services/auth.service.js";
+import { registerSchema, loginSchema } from "../validators/auth.validator.js";
+
+import {
+  registerOrganization,
+  loginUser,
+  refreshUserSession
+} from "../services/auth.service.js";
 
 export const register = async (
   req: Request,
@@ -52,9 +57,6 @@ export const register = async (
  * authentication details.
  */
 
-import { loginSchema } from "../validators/auth.validator.js";
-import { loginUser } from "../services/auth.service.js";
-
 export const login = async (
   req: Request,
   res: Response
@@ -90,5 +92,50 @@ export const login = async (
     success: true,
     message: "Login successful",
     data: responseData
+  });
+};
+
+/**
+ * Refresh Session Controller
+ *
+ * Validates the refresh token cookie and issues
+ * a new access token and refresh token.
+ */
+
+export const refreshSession = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  const refreshToken = req.cookies?.refreshToken;
+
+  if (!refreshToken || typeof refreshToken !== "string") {
+    res.status(401).json({
+      success: false,
+      message: "Refresh token is required",
+      errors: null
+    });
+    return;
+  }
+
+  const result = await refreshUserSession(refreshToken);
+
+  // Replace the old refresh token with the new one
+  res.cookie("refreshToken", result.refreshToken, {
+    httpOnly: true,
+    secure: env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+    path: "/api/auth"
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Session refreshed successfully",
+    data: {
+      user: result.user,
+      accessToken: result.accessToken,
+      tokenType: "Bearer",
+      expiresIn: 900
+    }
   });
 };

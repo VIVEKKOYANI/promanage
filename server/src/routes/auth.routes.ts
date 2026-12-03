@@ -7,8 +7,7 @@
 
 import { Router } from "express";
 
-import { register } from "../controllers/auth.controller.js";
-import { login } from "../controllers/auth.controller.js";
+import { register, login, refreshSession} from "../controllers/auth.controller.js";
 
 const router = Router();
 
@@ -17,5 +16,8 @@ router.post("/register", register);
 
 // POST /api/auth/login
 router.post("/login", login);
+
+// POST /api/auth/refresh
+router.post("/refresh", refreshSession);
 
 export default router;

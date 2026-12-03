@@ -271,32 +271,19 @@ export const createRefreshToken = async (userId: string, familyId?: string) => {
 export const refreshUserSession = async (token: string) => {
   const session = await mongoose.startSession();
 
-  let failure: AppError | null = null;
-
-  let result: {
-    accessToken: string;
-    refreshToken: string;
-    user: {
-      id: string;
-      name: string;
-      email: string;
-      role: string;
-      organizationId: string;
-    };
-  } | null = null;
-
   try {
     const tokenHash = hashRefreshToken(token);
 
-    await session.withTransaction(async () => {
+    const transactionResult = await session.withTransaction(async () => {
       const storedToken = await RefreshToken.findOne({
         tokenHash
       }).session(session);
 
-      // Token does not exist
       if (!storedToken) {
-        failure = new AppError("Invalid refresh token", 401);
-        return;
+        return {
+          success: false as const,
+          error: new AppError("Invalid refresh token", 401)
+        };
       }
 
       // Detect reuse of an already revoked token
@@ -307,11 +294,13 @@ export const refreshUserSession = async (token: string) => {
           { session }
         );
 
-        failure = new AppError(
-          "Refresh token reuse detected. Please log in again.",
-          401
-        );
-        return;
+        return {
+          success: false as const,
+          error: new AppError(
+            "Refresh token reuse detected. Please log in again.",
+            401
+          )
+        };
       }
 
       // Check token expiration
@@ -322,8 +311,10 @@ export const refreshUserSession = async (token: string) => {
           { session }
         );
 
-        failure = new AppError("Refresh token expired", 401);
-        return;
+        return {
+          success: false as const,
+          error: new AppError("Refresh token expired", 401)
+        };
       }
 
       // Find user
@@ -338,8 +329,10 @@ export const refreshUserSession = async (token: string) => {
           { session }
         );
 
-        failure = new AppError("User account is inactive", 403);
-        return;
+        return {
+          success: false as const,
+          error: new AppError("User account is inactive", 403)
+        };
       }
 
       // Verify organization
@@ -354,14 +347,13 @@ export const refreshUserSession = async (token: string) => {
           { session }
         );
 
-        failure = new AppError(
-          "Organization is inactive",
-          403
-        );
-        return;
+        return {
+          success: false as const,
+          error: new AppError("Organization is inactive", 403)
+        };
       }
 
-      // Generate a new refresh token
+      // Generate new refresh token
       const newRefreshToken = randomBytes(64).toString("hex");
       const newTokenHash = hashRefreshToken(newRefreshToken);
 
@@ -370,7 +362,7 @@ export const refreshUserSession = async (token: string) => {
           REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000
       );
 
-      // Save new refresh token in the same token family
+      // Store new token in the same token family
       await RefreshToken.create(
         [
           {
@@ -383,7 +375,7 @@ export const refreshUserSession = async (token: string) => {
         { session }
       );
 
-      // Revoke old token and link it to the replacement
+      // Revoke old token and link replacement
       await RefreshToken.updateOne(
         { _id: storedToken._id },
         {
@@ -395,7 +387,7 @@ export const refreshUserSession = async (token: string) => {
         { session }
       );
 
-      // Generate a new access token
+      // Generate new access token
       const accessToken = jwt.sign(
         {
           sub: user._id.toString(),
@@ -406,29 +398,33 @@ export const refreshUserSession = async (token: string) => {
         { expiresIn: "15m" }
       );
 
-      result = {
-        accessToken,
-        refreshToken: newRefreshToken,
-        user: {
-          id: user._id.toString(),
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          organizationId: user.organizationId.toString()
+      return {
+        success: true as const,
+        data: {
+          accessToken,
+          refreshToken: newRefreshToken,
+          user: {
+            id: user._id.toString(),
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            organizationId: user.organizationId.toString()
+          }
         }
       };
     });
+
+    if (!transactionResult) {
+      throw new AppError("Unable to refresh session", 500);
+    }
+
+    if (!transactionResult.success) {
+      throw transactionResult.error;
+    }
+
+    return transactionResult.data;
+
   } finally {
     await session.endSession();
   }
-
-  if (failure) {
-    throw failure;
-  }
-
-  if (!result) {
-    throw new AppError("Unable to refresh session", 500);
-  }
-
-  return result;
 };
