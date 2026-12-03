@@ -260,3 +260,175 @@ export const createRefreshToken = async (userId: string, familyId?: string) => {
     expiresAt,
   };
 };
+
+/**
+ * Refresh User Session
+ *
+ * Validates the existing refresh token, detects token reuse,
+ * revokes the old token, and generates new tokens.
+ */
+
+export const refreshUserSession = async (token: string) => {
+  const session = await mongoose.startSession();
+
+  let failure: AppError | null = null;
+
+  let result: {
+    accessToken: string;
+    refreshToken: string;
+    user: {
+      id: string;
+      name: string;
+      email: string;
+      role: string;
+      organizationId: string;
+    };
+  } | null = null;
+
+  try {
+    const tokenHash = hashRefreshToken(token);
+
+    await session.withTransaction(async () => {
+      const storedToken = await RefreshToken.findOne({
+        tokenHash
+      }).session(session);
+
+      // Token does not exist
+      if (!storedToken) {
+        failure = new AppError("Invalid refresh token", 401);
+        return;
+      }
+
+      // Detect reuse of an already revoked token
+      if (storedToken.revokedAt) {
+        await RefreshToken.updateMany(
+          { familyId: storedToken.familyId },
+          { $set: { revokedAt: new Date() } },
+          { session }
+        );
+
+        failure = new AppError(
+          "Refresh token reuse detected. Please log in again.",
+          401
+        );
+        return;
+      }
+
+      // Check token expiration
+      if (storedToken.expiresAt <= new Date()) {
+        await RefreshToken.updateOne(
+          { _id: storedToken._id },
+          { $set: { revokedAt: new Date() } },
+          { session }
+        );
+
+        failure = new AppError("Refresh token expired", 401);
+        return;
+      }
+
+      // Find user
+      const user = await User.findById(
+        storedToken.userId
+      ).session(session);
+
+      if (!user || !user.isActive) {
+        await RefreshToken.updateMany(
+          { familyId: storedToken.familyId },
+          { $set: { revokedAt: new Date() } },
+          { session }
+        );
+
+        failure = new AppError("User account is inactive", 403);
+        return;
+      }
+
+      // Verify organization
+      const organization = await Organization.findById(
+        user.organizationId
+      ).session(session);
+
+      if (!organization || !organization.isActive) {
+        await RefreshToken.updateMany(
+          { familyId: storedToken.familyId },
+          { $set: { revokedAt: new Date() } },
+          { session }
+        );
+
+        failure = new AppError(
+          "Organization is inactive",
+          403
+        );
+        return;
+      }
+
+      // Generate a new refresh token
+      const newRefreshToken = randomBytes(64).toString("hex");
+      const newTokenHash = hashRefreshToken(newRefreshToken);
+
+      const expiresAt = new Date(
+        Date.now() +
+          REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000
+      );
+
+      // Save new refresh token in the same token family
+      await RefreshToken.create(
+        [
+          {
+            userId: user._id,
+            tokenHash: newTokenHash,
+            familyId: storedToken.familyId,
+            expiresAt
+          }
+        ],
+        { session }
+      );
+
+      // Revoke old token and link it to the replacement
+      await RefreshToken.updateOne(
+        { _id: storedToken._id },
+        {
+          $set: {
+            revokedAt: new Date(),
+            replacedByTokenHash: newTokenHash
+          }
+        },
+        { session }
+      );
+
+      // Generate a new access token
+      const accessToken = jwt.sign(
+        {
+          sub: user._id.toString(),
+          organizationId: user.organizationId.toString(),
+          role: user.role
+        },
+        env.JWT_ACCESS_SECRET,
+        { expiresIn: "15m" }
+      );
+
+      result = {
+        accessToken,
+        refreshToken: newRefreshToken,
+        user: {
+          id: user._id.toString(),
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          organizationId: user.organizationId.toString()
+        }
+      };
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  if (failure) {
+    throw failure;
+  }
+
+  if (!result) {
+    throw new AppError("Unable to refresh session", 500);
+  }
+
+  return result;
+};
