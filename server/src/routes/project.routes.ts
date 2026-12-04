@@ -1,9 +1,14 @@
 
 import { Router } from "express";
 
-import { getProjects } from "../controllers/project.controller.js";
+import {
+  getProjects,
+  createProjectController
+} from "../controllers/project.controller.js";
+
 import { authenticate } from "../middleware/auth.middleware.js";
 import { requireTenant } from "../middleware/tenant.middleware.js";
+import { authorizeRoles } from "../middleware/authorize.middleware.js";
 
 const router = Router();
 
@@ -18,6 +23,15 @@ router.get(
   authenticate,
   requireTenant,
   getProjects
+);
+
+// Create project - Admin and Manager only
+router.post(
+  "/",
+  authenticate,
+  requireTenant,
+  authorizeRoles("admin", "manager"),
+  createProjectController
 );
 
 export default router;

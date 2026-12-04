@@ -1,18 +1,22 @@
 
+import mongoose from "mongoose";
+
 import Project from "../models/Project.js";
+import Team from "../models/Team.js";
+import User from "../models/User.js";
+
 import {AppError} from "../utils/AppError.js";
+
+import { CreateProjectInput } from "../validators/project.validator.js";
 
 /**
  * Get Projects By Organization
- *
- * Returns projects belonging only to
- * the authenticated user's organization.
  */
 export const getProjectsByOrganization = async (
   organizationId: string
 ) => {
-  if (!organizationId) {
-    throw new AppError("Organization ID is required", 400);
+  if (!mongoose.Types.ObjectId.isValid(organizationId)) {
+    throw new AppError("Invalid organization ID", 400);
   }
 
   const projects = await Project.find({
@@ -22,4 +26,64 @@ export const getProjectsByOrganization = async (
     .lean();
 
   return projects;
+};
+
+/**
+ * Create Project
+ *
+ * Ensures the team and manager belong
+ * to the authenticated user's organization.
+ */
+export const createProject = async (
+  organizationId: string,
+  input: CreateProjectInput
+) => {
+  if (!mongoose.Types.ObjectId.isValid(organizationId)) {
+    throw new AppError("Invalid organization ID", 400);
+  }
+
+  const organizationObjectId =
+    new mongoose.Types.ObjectId(organizationId);
+
+  const [team, manager] = await Promise.all([
+    Team.findOne({
+      _id: input.team,
+      organizationId: organizationObjectId
+    }),
+
+    User.findOne({
+      _id: input.manager,
+      organizationId: organizationObjectId,
+      role: "manager",
+      isActive: true
+    })
+  ]);
+
+  if (!team) {
+    throw new AppError(
+      "Team not found in your organization",
+      404
+    );
+  }
+
+  if (!manager) {
+    throw new AppError(
+      "Active manager not found in your organization",
+      404
+    );
+  }
+
+  const project = await Project.create({
+    name: input.name,
+    description: input.description,
+    organizationId: organizationObjectId,
+    team: team._id,
+    manager: manager._id,
+    status: input.status,
+    priority: input.priority,
+    startDate: input.startDate,
+    deadline: input.deadline
+  });
+
+  return project;
 };

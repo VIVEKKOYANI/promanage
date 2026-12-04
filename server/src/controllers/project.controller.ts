@@ -2,13 +2,18 @@
 import { Response } from "express";
 
 import { AuthenticatedRequest } from "../middleware/auth.middleware.js";
-import { getProjectsByOrganization } from "../services/project.service.js";
+
+import {
+  getProjectsByOrganization,
+  createProject
+} from "../services/project.service.js";
+
+import { createProjectSchema } from "../validators/project.validator.js";
+
+import {AppError} from "../utils/AppError.js";
 
 /**
  * Get Projects Controller
- *
- * Returns projects belonging only to
- * the authenticated user's organization.
  */
 export const getProjects = async (
   req: AuthenticatedRequest,
@@ -24,6 +29,35 @@ export const getProjects = async (
     data: {
       projects,
       count: projects.length
+    }
+  });
+};
+
+/**
+ * Create Project Controller
+ */
+export const createProjectController = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  const validation = createProjectSchema.safeParse(req.body);
+
+  if (!validation.success) {
+    throw new AppError("Validation failed", 400);
+  }
+
+  const organizationId = req.user!.organizationId;
+
+  const project = await createProject(
+    organizationId,
+    validation.data
+  );
+
+  res.status(201).json({
+    success: true,
+    message: "Project created successfully",
+    data: {
+      project
     }
   });
 };
