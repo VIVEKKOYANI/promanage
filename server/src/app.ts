@@ -7,6 +7,8 @@ import morgan from "morgan";
 import rateLimit from "express-rate-limit";
 
 import authRoutes from "./routes/auth.routes.js";
+import userRoutes from "./routes/user.routes.js";
+
 import { errorHandler } from "./middleware/error.middleware.js";
 
 import { env } from "./config/env.js";
@@ -66,6 +68,9 @@ app.get("/api/health", (_req, res) => {
 
 // Authentication Routes
 app.use("/api/auth", authRoutes);
+
+// User Routes
+app.use("/api/users", userRoutes);
 
 // Global Error Handler
 // Always register this after all routes.
