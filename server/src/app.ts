@@ -8,6 +8,7 @@ import rateLimit from "express-rate-limit";
 
 import authRoutes from "./routes/auth.routes.js";
 import userRoutes from "./routes/user.routes.js";
+import adminRoutes from "./routes/admin.routes.js";
 
 import { errorHandler } from "./middleware/error.middleware.js";
 
@@ -71,6 +72,9 @@ app.use("/api/auth", authRoutes);
 
 // User Routes
 app.use("/api/users", userRoutes);
+
+// Admin Routes
+app.use("/api/admin", adminRoutes);
 
 // Global Error Handler
 // Always register this after all routes.
