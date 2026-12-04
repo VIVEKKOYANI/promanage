@@ -4,6 +4,7 @@ import {
   authenticate,
   AuthenticatedRequest
 } from "../middleware/auth.middleware.js";
+import { requireTenant } from "../middleware/tenant.middleware.js";
 
 const router = Router();
 
@@ -15,6 +16,7 @@ const router = Router();
 router.get(
   "/profile",
   authenticate,
+  requireTenant,
   (req: AuthenticatedRequest, res: Response) => {
     res.status(200).json({
       success: true,
