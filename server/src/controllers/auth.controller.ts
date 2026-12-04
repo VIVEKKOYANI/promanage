@@ -15,7 +15,8 @@ import { registerSchema, loginSchema } from "../validators/auth.validator.js";
 import {
   registerOrganization,
   loginUser,
-  refreshUserSession
+  refreshUserSession,
+  logoutUser
 } from "../services/auth.service.js";
 
 export const register = async (
@@ -137,5 +138,36 @@ export const refreshSession = async (
       tokenType: "Bearer",
       expiresIn: 900
     }
+  });
+};
+
+
+/**
+ * Logout Controller
+ *
+ * Revokes the refresh token and clears
+ * the authentication cookie.
+ */
+export const logout = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  const refreshToken = req.cookies?.refreshToken;
+
+  if (refreshToken && typeof refreshToken === "string") {
+    await logoutUser(refreshToken);
+  }
+
+  res.clearCookie("refreshToken", {
+    httpOnly: true,
+    secure: env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/api/auth"
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Logged out successfully",
+    errors: null
   });
 };
