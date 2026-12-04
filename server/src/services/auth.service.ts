@@ -428,3 +428,25 @@ export const refreshUserSession = async (token: string) => {
     await session.endSession();
   }
 };
+
+/**
+ * Logout Service
+ *
+ * Revokes the current refresh token
+ * to terminate the user's session.
+ */
+export const logoutUser = async (token: string): Promise<void> => {
+  const tokenHash = hashRefreshToken(token);
+
+  await RefreshToken.updateOne(
+    {
+      tokenHash,
+      revokedAt: null
+    },
+    {
+      $set: {
+        revokedAt: new Date()
+      }
+    }
+  );
+};
