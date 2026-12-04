@@ -73,8 +73,21 @@ const projectSchema = new Schema<IProject>(
   }
 );
 
+// Organization-based project filtering and status queries
 projectSchema.index({ organizationId: 1, status: 1 });
-projectSchema.index({ team: 1, manager: 1 });
+
+// Organization-based team and manager filtering
+projectSchema.index({
+  organizationId: 1,
+  team: 1,
+  manager: 1
+});
+
+// Organization-based project deadline queries
+projectSchema.index({
+  organizationId: 1,
+  deadline: 1
+});
 
 const Project = mongoose.model<IProject>(
   "Project",
