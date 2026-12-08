@@ -6,7 +6,8 @@ import { AuthenticatedRequest } from "../middleware/auth.middleware.js";
 import {
   getProjectsByOrganization,
   createProject,
-  updateProject
+  updateProject,
+  deleteProject
 } from "../services/project.service.js";
 
 import { createProjectSchema, updateProjectSchema } from "../validators/project.validator.js";
@@ -94,6 +95,36 @@ export const updateProjectController = async (
   res.status(200).json({
     success: true,
     message: "Project updated successfully",
+    data: {
+      project
+    }
+  });
+};
+
+/**
+ * Delete Project Controller
+ *
+ * Soft deletes an existing project.
+ */
+export const deleteProjectController = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  const organizationId = req.user!.organizationId;
+  const projectId = req.params.id;
+
+  if (typeof projectId !== "string") {
+    throw new AppError("Invalid project ID", 400);
+  }
+
+  const project = await deleteProject(
+    organizationId,
+    projectId
+  );
+
+  res.status(200).json({
+    success: true,
+    message: "Project deleted successfully",
     data: {
       project
     }

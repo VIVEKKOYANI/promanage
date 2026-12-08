@@ -20,7 +20,8 @@ export const getProjectsByOrganization = async (
   }
 
   const projects = await Project.find({
-    organizationId
+    organizationId,
+    isDeleted: false
   })
     .sort({ createdAt: -1 })
     .lean();
@@ -126,4 +127,52 @@ export const updateProject = async (
   }
 
   return project;
+};
+
+/**
+ * Delete Project Service
+ *
+ * Soft deletes a project within
+ * the authenticated user's organization.
+ */
+export const deleteProject = async (
+  organizationId: string,
+  projectId: string
+) => {
+  if (!mongoose.Types.ObjectId.isValid(organizationId)) {
+    throw new AppError("Invalid organization ID", 400);
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(projectId)) {
+    throw new AppError("Invalid project ID", 400);
+  }
+
+  const project = await Project.findOneAndUpdate(
+    {
+      _id: projectId,
+      organizationId,
+      isDeleted: false
+    },
+    {
+      $set: {
+        isDeleted: true,
+        deletedAt: new Date()
+      }
+    },
+    {
+      new: true,
+      runValidators: true
+    }
+  ).lean();
+
+  if (!project) {
+    throw new AppError("Project not found", 404);
+  }
+
+  return {
+    id: project._id.toString(),
+    name: project.name,
+    isDeleted: project.isDeleted,
+    deletedAt: project.deletedAt
+  };
 };

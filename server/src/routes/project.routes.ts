@@ -4,7 +4,8 @@ import { Router } from "express";
 import {
   getProjects,
   createProjectController,
-  updateProjectController
+  updateProjectController,
+  deleteProjectController
 } from "../controllers/project.controller.js";
 
 import { authenticate } from "../middleware/auth.middleware.js";
@@ -46,6 +47,19 @@ router.patch(
   requireTenant,
   authorizeRoles("admin", "manager"),
   updateProjectController
+);
+
+/**
+ * Delete Project
+ *
+ * Admin and Manager can delete projects.
+ */
+router.delete(
+  "/:id",
+  authenticate,
+  requireTenant,
+  authorizeRoles("admin", "manager"),
+  deleteProjectController
 );
 
 export default router;
