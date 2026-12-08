@@ -5,10 +5,11 @@ import { AuthenticatedRequest } from "../middleware/auth.middleware.js";
 
 import {
   getProjectsByOrganization,
-  createProject
+  createProject,
+  updateProject
 } from "../services/project.service.js";
 
-import { createProjectSchema } from "../validators/project.validator.js";
+import { createProjectSchema, updateProjectSchema } from "../validators/project.validator.js";
 
 import {AppError} from "../utils/AppError.js";
 
@@ -56,6 +57,43 @@ export const createProjectController = async (
   res.status(201).json({
     success: true,
     message: "Project created successfully",
+    data: {
+      project
+    }
+  });
+};
+
+/**
+ * Update Project Controller
+ *
+ * Updates an existing project.
+ */
+export const updateProjectController = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  const validation = updateProjectSchema.safeParse(req.body);
+
+  if (!validation.success) {
+    throw new AppError("Validation failed", 400);
+  }
+
+  const organizationId = req.user!.organizationId;
+  const projectId = req.params.id;
+
+  if (typeof projectId !== "string") {
+    throw new AppError("Invalid project ID", 400);
+  }
+
+  const project = await updateProject(
+    organizationId,
+    projectId,
+    validation.data
+  );
+
+  res.status(200).json({
+    success: true,
+    message: "Project updated successfully",
     data: {
       project
     }

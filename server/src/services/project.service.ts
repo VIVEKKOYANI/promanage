@@ -7,7 +7,7 @@ import User from "../models/User.js";
 
 import {AppError} from "../utils/AppError.js";
 
-import { CreateProjectInput } from "../validators/project.validator.js";
+import { CreateProjectInput, UpdateProjectInput  } from "../validators/project.validator.js";
 
 /**
  * Get Projects By Organization
@@ -84,6 +84,46 @@ export const createProject = async (
     startDate: input.startDate,
     deadline: input.deadline
   });
+
+  return project;
+};
+
+/**
+ * Update Project Service
+ *
+ * Updates a project only within
+ * the authenticated user's organization.
+ */
+export const updateProject = async (
+  organizationId: string,
+  projectId: string,
+  input: UpdateProjectInput
+) => {
+  if (!mongoose.Types.ObjectId.isValid(organizationId)) {
+    throw new AppError("Invalid organization ID", 400);
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(projectId)) {
+    throw new AppError("Invalid project ID", 400);
+  }
+
+  const project = await Project.findOneAndUpdate(
+    {
+      _id: projectId,
+      organizationId: new mongoose.Types.ObjectId(organizationId)
+    },
+    {
+      $set: input
+    },
+    {
+      new: true,
+      runValidators: true
+    }
+  ).lean();
+
+  if (!project) {
+    throw new AppError("Project not found", 404);
+  }
 
   return project;
 };

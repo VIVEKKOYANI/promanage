@@ -3,7 +3,8 @@ import { Router } from "express";
 
 import {
   getProjects,
-  createProjectController
+  createProjectController,
+  updateProjectController
 } from "../controllers/project.controller.js";
 
 import { authenticate } from "../middleware/auth.middleware.js";
@@ -32,6 +33,19 @@ router.post(
   requireTenant,
   authorizeRoles("admin", "manager"),
   createProjectController
+);
+
+/**
+ * Update Project
+ *
+ * Admin and Manager can update projects.
+ */
+router.patch(
+  "/:id",
+  authenticate,
+  requireTenant,
+  authorizeRoles("admin", "manager"),
+  updateProjectController
 );
 
 export default router;
