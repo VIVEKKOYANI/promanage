@@ -7,7 +7,8 @@ import {
   getProjectsByOrganization,
   createProject,
   updateProject,
-  deleteProject
+  deleteProject,
+  getProjectById
 } from "../services/project.service.js";
 
 import { createProjectSchema, updateProjectSchema } from "../validators/project.validator.js";
@@ -125,6 +126,35 @@ export const deleteProjectController = async (
   res.status(200).json({
     success: true,
     message: "Project deleted successfully",
+    data: {
+      project
+    }
+  });
+};
+
+/**
+ * Get Single Project Controller
+ *
+ * Returns project details by ID.
+ */
+export const getProjectByIdController = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  const organizationId = req.user!.organizationId;
+  const projectId = req.params.id;
+
+  if (typeof projectId !== "string") {
+    throw new AppError("Invalid project ID", 400);
+  }
+
+  const project = await getProjectById(
+    organizationId,
+    projectId
+  );
+
+  res.status(200).json({
+    success: true,
     data: {
       project
     }

@@ -5,7 +5,8 @@ import {
   getProjects,
   createProjectController,
   updateProjectController,
-  deleteProjectController
+  deleteProjectController,
+  getProjectByIdController
 } from "../controllers/project.controller.js";
 
 import { authenticate } from "../middleware/auth.middleware.js";
@@ -60,6 +61,18 @@ router.delete(
   requireTenant,
   authorizeRoles("admin", "manager"),
   deleteProjectController
+);
+
+/**
+ * Get Single Project
+ *
+ * Returns project details by ID.
+ */
+router.get(
+  "/:id",
+  authenticate,
+  requireTenant,
+  getProjectByIdController
 );
 
 export default router;

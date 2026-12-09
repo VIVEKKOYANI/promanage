@@ -176,3 +176,37 @@ export const deleteProject = async (
     deletedAt: project.deletedAt
   };
 };
+
+/**
+ * Get Single Project Service
+ *
+ * Fetches one project within
+ * the authenticated user's organization.
+ */
+export const getProjectById = async (
+  organizationId: string,
+  projectId: string
+) => {
+  if (!mongoose.Types.ObjectId.isValid(organizationId)) {
+    throw new AppError("Invalid organization ID", 400);
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(projectId)) {
+    throw new AppError("Invalid project ID", 400);
+  }
+
+  const project = await Project.findOne({
+    _id: projectId,
+    organizationId,
+    isDeleted: false
+  })
+    .populate("team", "name description")
+    .populate("manager", "name email role")
+    .lean();
+
+  if (!project) {
+    throw new AppError("Project not found", 404);
+  }
+
+  return project;
+};
