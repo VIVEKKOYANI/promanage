@@ -1,0 +1,61 @@
+
+import mongoose from "mongoose";
+import Task from "../models/Task.js";
+import Project from "../models/Project.js";
+import User from "../models/User.js";
+import {AppError} from "../utils/AppError.js";
+import { CreateTaskInput } from "../validators/task.validator.js";
+
+export const createTask = async (
+  organizationId: string,
+  createdBy: string,
+  input: CreateTaskInput
+) => {
+  if (!mongoose.Types.ObjectId.isValid(organizationId)) {
+    throw new AppError("Invalid organization ID", 400);
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(createdBy)) {
+    throw new AppError("Invalid user ID", 400);
+  }
+
+  // Verify that the project belongs to this organization
+  const project = await Project.findOne({
+    _id: input.project,
+    organizationId,
+    isDeleted: { $ne: true }
+  });
+
+  if (!project) {
+    throw new AppError("Project not found", 404);
+  }
+
+  // Verify that the assignee is an active employee
+  // within the same organization
+  const assignee = await User.findOne({
+    _id: input.assignee,
+    organizationId,
+    role: "employee",
+    isActive: true
+  });
+
+  if (!assignee) {
+    throw new AppError(
+      "Assignee must be an active employee in your organization",
+      400
+    );
+  }
+
+  const task = await Task.create({
+    title: input.title,
+    description: input.description,
+    organizationId,
+    project: project._id,
+    assignee: assignee._id,
+    createdBy,
+    priority: input.priority,
+    dueDate: input.dueDate
+  });
+
+  return task;
+};

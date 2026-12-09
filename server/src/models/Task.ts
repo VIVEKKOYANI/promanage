@@ -1,3 +1,4 @@
+
 import mongoose, { Schema, Document } from "mongoose";
 
 export type TaskStatus =
@@ -22,6 +23,8 @@ export interface ITask extends Document {
   status: TaskStatus;
   priority: TaskPriority;
   dueDate?: Date;
+  isDeleted: boolean;
+  deletedAt?: Date | null;
 }
 
 const taskSchema = new Schema<ITask>(
@@ -30,12 +33,15 @@ const taskSchema = new Schema<ITask>(
       type: String,
       required: true,
       trim: true,
+      minlength: 2,
       maxlength: 200
     },
 
     description: {
       type: String,
-      default: ""
+      trim: true,
+      default: "",
+      maxlength: 5000
     },
 
     organizationId: {
@@ -74,16 +80,45 @@ const taskSchema = new Schema<ITask>(
       default: "medium"
     },
 
-    dueDate: Date
+    dueDate: {
+      type: Date
+    },
+
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      required: true
+    },
+
+    deletedAt: {
+      type: Date,
+      default: null
+    }
   },
   {
     timestamps: true
   }
 );
 
+// Organization-based indexes for multi-tenant queries
 taskSchema.index({ organizationId: 1, status: 1 });
-taskSchema.index({ assignee: 1, status: 1 });
-taskSchema.index({ project: 1, createdAt: -1 });
+
+taskSchema.index({
+  organizationId: 1,
+  assignee: 1,
+  status: 1
+});
+
+taskSchema.index({
+  organizationId: 1,
+  project: 1,
+  createdAt: -1
+});
+
+taskSchema.index({
+  organizationId: 1,
+  dueDate: 1
+});
 
 const Task = mongoose.model<ITask>("Task", taskSchema);
 

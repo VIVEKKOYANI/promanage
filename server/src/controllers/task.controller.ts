@@ -1,0 +1,34 @@
+
+import { Response } from "express";
+import { AuthenticatedRequest } from "../middleware/auth.middleware.js";
+import { createTaskSchema } from "../validators/task.validator.js";
+import { createTask } from "../services/task.service.js";
+import {AppError} from "../utils/AppError.js";
+
+export const createTaskController = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  const organizationId = req.user!.organizationId;
+  const createdBy = req.user!.id;
+
+  const validationResult = createTaskSchema.safeParse(req.body);
+
+  if (!validationResult.success) {
+    throw new AppError("Validation failed", 400);
+  }
+
+  const task = await createTask(
+    organizationId,
+    createdBy,
+    validationResult.data
+  );
+
+  res.status(201).json({
+    success: true,
+    message: "Task created successfully",
+    data: {
+      task
+    }
+  });
+};
