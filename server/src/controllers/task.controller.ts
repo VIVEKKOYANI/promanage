@@ -1,8 +1,8 @@
 
 import { Response } from "express";
 import { AuthenticatedRequest } from "../middleware/auth.middleware.js";
-import { createTaskSchema } from "../validators/task.validator.js";
-import { createTask, getTasksByOrganization, getTaskById } from "../services/task.service.js";
+import { createTaskSchema, updateTaskSchema } from "../validators/task.validator.js";
+import { createTask, getTasksByOrganization, getTaskById, updateTask } from "../services/task.service.js";
 import {AppError} from "../utils/AppError.js";
 
 export const createTaskController = async (
@@ -70,6 +70,39 @@ export const getTaskByIdController = async (
 
   res.status(200).json({
     success: true,
+    data: {
+      task
+    }
+  });
+};
+
+
+export const updateTaskController = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  const organizationId = req.user!.organizationId;
+  const taskId = req.params.id;
+
+  if (typeof taskId !== "string") {
+    throw new AppError("Invalid task ID", 400);
+  }
+
+  const validationResult = updateTaskSchema.safeParse(req.body);
+
+  if (!validationResult.success) {
+    throw new AppError("Validation failed", 400);
+  }
+
+  const task = await updateTask(
+    organizationId,
+    taskId,
+    validationResult.data
+  );
+
+  res.status(200).json({
+    success: true,
+    message: "Task updated successfully",
     data: {
       task
     }

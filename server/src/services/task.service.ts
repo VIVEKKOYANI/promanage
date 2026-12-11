@@ -4,7 +4,7 @@ import Task from "../models/Task.js";
 import Project from "../models/Project.js";
 import User from "../models/User.js";
 import {AppError} from "../utils/AppError.js";
-import { CreateTaskInput } from "../validators/task.validator.js";
+import { CreateTaskInput, UpdateTaskInput } from "../validators/task.validator.js";
 
 export const createTask = async (
   organizationId: string,
@@ -108,4 +108,71 @@ export const getTaskById = async (
   }
 
   return task;
+};
+
+// Update an existing task
+export const updateTask = async (
+  organizationId: string,
+  taskId: string,
+  input: UpdateTaskInput
+) => {
+  if (!mongoose.Types.ObjectId.isValid(organizationId)) {
+    throw new AppError("Invalid organization ID", 400);
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(taskId)) {
+    throw new AppError("Invalid task ID", 400);
+  }
+
+  // Check whether the task belongs to this organization
+  const existingTask = await Task.findOne({
+    _id: taskId,
+    organizationId,
+    isDeleted: false
+  });
+
+  if (!existingTask) {
+    throw new AppError("Task not found", 404);
+  }
+
+  // Validate new assignee if provided
+  if (input.assignee) {
+    const assignee = await User.findOne({
+      _id: input.assignee,
+      organizationId,
+      role: "employee",
+      isActive: true
+    });
+
+    if (!assignee) {
+      throw new AppError(
+        "Assignee must be an active employee in your organization",
+        400
+      );
+    }
+  }
+
+  const updatedTask = await Task.findOneAndUpdate(
+    {
+      _id: taskId,
+      organizationId,
+      isDeleted: false
+    },
+    {
+      $set: input
+    },
+    {
+      new: true,
+      runValidators: true
+    }
+  )
+    .populate("project", "name status")
+    .populate("assignee", "name email")
+    .lean();
+
+  if (!updatedTask) {
+    throw new AppError("Task not found", 404);
+  }
+
+  return updatedTask;
 };

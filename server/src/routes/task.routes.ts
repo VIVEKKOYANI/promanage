@@ -3,7 +3,7 @@ import { Router } from "express";
 import { authenticate } from "../middleware/auth.middleware.js";
 import { requireTenant } from "../middleware/tenant.middleware.js";
 import { authorizeRoles } from "../middleware/authorize.middleware.js";
-import { createTaskController, getTasksController, getTaskByIdController } from "../controllers/task.controller.js";
+import { createTaskController, getTasksController, getTaskByIdController, updateTaskController } from "../controllers/task.controller.js";
 
 const router = Router();
 
@@ -30,6 +30,15 @@ router.get(
   authenticate,
   requireTenant,
   getTaskByIdController
+);
+
+// Update an existing task
+router.patch(
+  "/:id",
+  authenticate,
+  requireTenant,
+  authorizeRoles("admin", "manager"),
+  updateTaskController
 );
 
 export default router;
