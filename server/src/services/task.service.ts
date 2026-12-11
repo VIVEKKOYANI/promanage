@@ -59,3 +59,24 @@ export const createTask = async (
 
   return task;
 };
+
+
+export const getTasksByOrganization = async (
+  organizationId: string
+) => {
+  if (!mongoose.Types.ObjectId.isValid(organizationId)) {
+    throw new AppError("Invalid organization ID", 400);
+  }
+
+  const tasks = await Task.find({
+    organizationId,
+    isDeleted: false
+  })
+    .populate("project", "name status")
+    .populate("assignee", "name email")
+    .populate("createdBy", "name email")
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return tasks;
+};

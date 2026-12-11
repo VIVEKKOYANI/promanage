@@ -2,7 +2,7 @@
 import { Response } from "express";
 import { AuthenticatedRequest } from "../middleware/auth.middleware.js";
 import { createTaskSchema } from "../validators/task.validator.js";
-import { createTask } from "../services/task.service.js";
+import { createTask, getTasksByOrganization } from "../services/task.service.js";
 import {AppError} from "../utils/AppError.js";
 
 export const createTaskController = async (
@@ -29,6 +29,24 @@ export const createTaskController = async (
     message: "Task created successfully",
     data: {
       task
+    }
+  });
+};
+
+
+export const getTasksController = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  const organizationId = req.user!.organizationId;
+
+  const tasks = await getTasksByOrganization(organizationId);
+
+  res.status(200).json({
+    success: true,
+    results: tasks.length,
+    data: {
+      tasks
     }
   });
 };
