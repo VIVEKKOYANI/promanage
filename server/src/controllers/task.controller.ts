@@ -39,8 +39,14 @@ export const getTasksController = async (
   res: Response
 ): Promise<void> => {
   const organizationId = req.user!.organizationId;
+  const userId = req.user!.id;
+  const role = req.user!.role;
 
-  const tasks = await getTasksByOrganization(organizationId);
+  const tasks = await getTasksByOrganization(
+    organizationId,
+    userId,
+    role
+  );
 
   res.status(200).json({
     success: true,

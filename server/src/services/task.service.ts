@@ -1,6 +1,6 @@
 
 import mongoose from "mongoose";
-import Task from "../models/Task.js";
+import Task,{ITask} from "../models/Task.js";
 import Project from "../models/Project.js";
 import User from "../models/User.js";
 import {AppError} from "../utils/AppError.js";
@@ -62,16 +62,29 @@ export const createTask = async (
 
 
 export const getTasksByOrganization = async (
-  organizationId: string
+  organizationId: string,
+  userId: string,
+  role: "admin" | "manager" | "employee"
 ) => {
   if (!mongoose.Types.ObjectId.isValid(organizationId)) {
     throw new AppError("Invalid organization ID", 400);
   }
 
-  const tasks = await Task.find({
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new AppError("Invalid user ID", 400);
+  }
+
+  const filter: Record<string, unknown> = {
     organizationId,
-    isDeleted: false
-  })
+    isDeleted: { $ne: true }
+  } as const;
+
+  // Employees can only see their assigned tasks
+  if (role === "employee") {
+    filter.assignee = new mongoose.Types.ObjectId(userId);
+  }
+
+  const tasks = await Task.find(filter)
     .populate("project", "name status")
     .populate("assignee", "name email")
     .populate("createdBy", "name email")
