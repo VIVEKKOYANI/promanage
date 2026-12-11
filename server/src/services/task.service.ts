@@ -176,3 +176,40 @@ export const updateTask = async (
 
   return updatedTask;
 };
+
+export const deleteTask = async (
+  organizationId: string,
+  taskId: string
+) => {
+  if (!mongoose.Types.ObjectId.isValid(organizationId)) {
+    throw new AppError("Invalid organization ID", 400);
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(taskId)) {
+    throw new AppError("Invalid task ID", 400);
+  }
+
+  const deletedTask = await Task.findOneAndUpdate(
+    {
+      _id: taskId,
+      organizationId,
+      isDeleted: false
+    },
+    {
+      $set: {
+        isDeleted: true,
+        deletedAt: new Date()
+      }
+    },
+    {
+      new: true,
+      runValidators: true
+    }
+  ).lean();
+
+  if (!deletedTask) {
+    throw new AppError("Task not found", 404);
+  }
+
+  return deletedTask;
+};

@@ -3,7 +3,7 @@ import { Router } from "express";
 import { authenticate } from "../middleware/auth.middleware.js";
 import { requireTenant } from "../middleware/tenant.middleware.js";
 import { authorizeRoles } from "../middleware/authorize.middleware.js";
-import { createTaskController, getTasksController, getTaskByIdController, updateTaskController } from "../controllers/task.controller.js";
+import { createTaskController, getTasksController, getTaskByIdController, updateTaskController, deleteTaskController } from "../controllers/task.controller.js";
 
 const router = Router();
 
@@ -39,6 +39,15 @@ router.patch(
   requireTenant,
   authorizeRoles("admin", "manager"),
   updateTaskController
+);
+
+// Soft delete a task
+router.delete(
+  "/:id",
+  authenticate,
+  requireTenant,
+  authorizeRoles("admin", "manager"),
+  deleteTaskController
 );
 
 export default router;

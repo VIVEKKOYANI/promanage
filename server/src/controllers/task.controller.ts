@@ -2,7 +2,7 @@
 import { Response } from "express";
 import { AuthenticatedRequest } from "../middleware/auth.middleware.js";
 import { createTaskSchema, updateTaskSchema } from "../validators/task.validator.js";
-import { createTask, getTasksByOrganization, getTaskById, updateTask } from "../services/task.service.js";
+import { createTask, getTasksByOrganization, getTaskById, updateTask, deleteTask } from "../services/task.service.js";
 import {AppError} from "../utils/AppError.js";
 
 export const createTaskController = async (
@@ -106,5 +106,25 @@ export const updateTaskController = async (
     data: {
       task
     }
+  });
+};
+
+
+export const deleteTaskController = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  const organizationId = req.user!.organizationId;
+  const taskId = req.params.id;
+
+  if (typeof taskId !== "string") {
+    throw new AppError("Invalid task ID", 400);
+  }
+
+  await deleteTask(organizationId, taskId);
+
+  res.status(200).json({
+    success: true,
+    message: "Task deleted successfully"
   });
 };
