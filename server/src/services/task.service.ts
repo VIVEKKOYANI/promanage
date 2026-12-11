@@ -80,3 +80,32 @@ export const getTasksByOrganization = async (
 
   return tasks;
 };
+
+export const getTaskById = async (
+  organizationId: string,
+  taskId: string
+) => {
+  if (!mongoose.Types.ObjectId.isValid(organizationId)) {
+    throw new AppError("Invalid organization ID", 400);
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(taskId)) {
+    throw new AppError("Invalid task ID", 400);
+  }
+
+  const task = await Task.findOne({
+    _id: taskId,
+    organizationId,
+    isDeleted: false
+  })
+    .populate("project", "name status")
+    .populate("assignee", "name email role")
+    .populate("createdBy", "name email")
+    .lean();
+
+  if (!task) {
+    throw new AppError("Task not found", 404);
+  }
+
+  return task;
+};

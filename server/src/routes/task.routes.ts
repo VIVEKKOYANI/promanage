@@ -3,7 +3,7 @@ import { Router } from "express";
 import { authenticate } from "../middleware/auth.middleware.js";
 import { requireTenant } from "../middleware/tenant.middleware.js";
 import { authorizeRoles } from "../middleware/authorize.middleware.js";
-import { createTaskController, getTasksController } from "../controllers/task.controller.js";
+import { createTaskController, getTasksController, getTaskByIdController } from "../controllers/task.controller.js";
 
 const router = Router();
 
@@ -22,6 +22,14 @@ router.get(
   authenticate,
   requireTenant,
   getTasksController
+);
+
+// Get a single task by ID
+router.get(
+  "/:id",
+  authenticate,
+  requireTenant,
+  getTaskByIdController
 );
 
 export default router;
