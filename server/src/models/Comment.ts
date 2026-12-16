@@ -1,3 +1,4 @@
+
 import mongoose, { Schema, Document } from "mongoose";
 
 export interface IComment extends Document {
@@ -5,6 +6,8 @@ export interface IComment extends Document {
   user: mongoose.Types.ObjectId;
   organizationId: mongoose.Types.ObjectId;
   message: string;
+  isDeleted: boolean;
+  deletedAt?: Date | null;
 }
 
 const commentSchema = new Schema<IComment>(
@@ -12,7 +15,8 @@ const commentSchema = new Schema<IComment>(
     task: {
       type: Schema.Types.ObjectId,
       ref: "Task",
-      required: true
+      required: true,
+      index: true
     },
 
     user: {
@@ -31,7 +35,19 @@ const commentSchema = new Schema<IComment>(
       type: String,
       required: true,
       trim: true,
+      minlength: 1,
       maxlength: 2000
+    },
+
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      required: true
+    },
+
+    deletedAt: {
+      type: Date,
+      default: null
     }
   },
   {
@@ -39,7 +55,18 @@ const commentSchema = new Schema<IComment>(
   }
 );
 
-commentSchema.index({ task: 1, createdAt: -1 });
+// Optimize comment retrieval by organization and task.
+commentSchema.index({
+  organizationId: 1,
+  task: 1,
+  createdAt: -1
+});
+
+// Optimize comment retrieval by user.
+commentSchema.index({
+  organizationId: 1,
+  user: 1
+});
 
 const Comment = mongoose.model<IComment>(
   "Comment",

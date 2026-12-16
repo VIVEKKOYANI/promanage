@@ -14,6 +14,7 @@ import managerRoutes from "./routes/manager.routes.js";
 import teamRoutes from "./routes/team.routes.js";
 import employeeRoutes from "./routes/employee.routes.js";
 import taskRoutes from "./routes/task.routes.js";
+import commentRoutes from "./routes/comment.routes.js";
 
 import { errorHandler } from "./middleware/error.middleware.js";
 
@@ -95,6 +96,9 @@ app.use("/api/employees", employeeRoutes);
 
 // Task Routes
 app.use("/api/tasks", taskRoutes);
+
+// Comment Routes
+app.use("/api/comments", commentRoutes);
 
 // Global Error Handler
 // Always register this after all routes.

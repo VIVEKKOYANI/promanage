@@ -1,0 +1,127 @@
+
+import mongoose from "mongoose";
+
+import Comment from "../models/Comment.js";
+import Task from "../models/Task.js";
+
+import {AppError} from "../utils/AppError.js";
+
+import { CreateCommentInput } from "../validators/comment.validator.js";
+
+type UserRole = "admin" | "manager" | "employee";
+
+/**
+ * Create Comment Service
+ *
+ * Creates a comment on an existing task.
+ * Employees can comment only on their assigned tasks.
+ */
+
+export const createComment = async (
+  organizationId: string,
+  userId: string,
+  role: UserRole,
+  input: CreateCommentInput
+) => {
+  // Validate Organization ID
+  if (!mongoose.Types.ObjectId.isValid(organizationId)) {
+    throw new AppError("Invalid organization ID", 400);
+  }
+
+  // Validate User ID
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new AppError("Invalid user ID", 400);
+  }
+
+  // Validate Task ID
+  if (!mongoose.Types.ObjectId.isValid(input.task)) {
+    throw new AppError("Invalid task ID", 400);
+  }
+
+  // Verify task belongs to the user's organization.
+  const taskFilter: Record<string, unknown> = {
+    _id: input.task,
+    organizationId,
+    isDeleted: { $ne: true }
+  };
+
+  // Employees can comment only on their assigned tasks.
+  if (role === "employee") {
+    taskFilter.assignee = new mongoose.Types.ObjectId(userId);
+  }
+
+  const task = await Task.findOne(taskFilter);
+
+  if (!task) {
+    throw new AppError("Task not found", 404);
+  }
+
+  // Create comment using authenticated user details.
+  const comment = await Comment.create({
+    task: task._id,
+    user: new mongoose.Types.ObjectId(userId),
+    organizationId: new mongoose.Types.ObjectId(organizationId),
+    message: input.message
+  });
+
+  return comment;
+};
+
+
+/**
+ * Get Comments By Task Service
+ *
+ * Fetches all comments for a specific task.
+ * Employees can only view comments on their assigned tasks.
+ */
+
+export const getCommentsByTask = async (
+  organizationId: string,
+  taskId: string,
+  userId: string,
+  role: UserRole
+) => {
+  // Validate Organization ID
+  if (!mongoose.Types.ObjectId.isValid(organizationId)) {
+    throw new AppError("Invalid organization ID", 400);
+  }
+
+  // Validate Task ID
+  if (!mongoose.Types.ObjectId.isValid(taskId)) {
+    throw new AppError("Invalid task ID", 400);
+  }
+
+  // Validate User ID
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new AppError("Invalid user ID", 400);
+  }
+
+  // Verify task access
+  const taskFilter: Record<string, unknown> = {
+    _id: taskId,
+    organizationId,
+    isDeleted: { $ne: true }
+  };
+
+  if (role === "employee") {
+    taskFilter.assignee = new mongoose.Types.ObjectId(userId);
+  }
+
+  const task = await Task.findOne(taskFilter).select("_id");
+
+  if (!task) {
+    throw new AppError("Task not found", 404);
+  }
+
+  // Fetch task comments
+  const comments = await Comment.find({
+    task: task._id,
+    organizationId,
+    isDeleted: { $ne: true }
+  })
+    .populate("user", "name email")
+    .sort({ createdAt: 1 })
+    .lean();
+
+  return comments;
+};
