@@ -3,6 +3,7 @@ import { AuthenticatedRequest } from "../middleware/auth.middleware.js";
 import {
   createTaskSchema,
   updateTaskSchema,
+  taskListQuerySchema
 } from "../validators/task.validator.js";
 import {
   createTask,
@@ -41,22 +42,35 @@ export const createTaskController = async (
   });
 };
 
+
 export const getTasksController = async (
   req: AuthenticatedRequest,
-  res: Response,
+  res: Response
 ): Promise<void> => {
   const organizationId = req.user!.organizationId;
   const userId = req.user!.id;
   const role = req.user!.role;
 
-  const tasks = await getTasksByOrganization(organizationId, userId, role);
+  const validationResult = taskListQuerySchema.safeParse(
+    req.query
+  );
+
+  if (!validationResult.success) {
+    throw new AppError("Invalid task query parameters", 400);
+  }
+
+  const result = await getTasksByOrganization(
+    organizationId,
+    userId,
+    role,
+    validationResult.data
+  );
 
   res.status(200).json({
     success: true,
-    results: tasks.length,
-    data: {
-      tasks,
-    },
+    message: "Tasks fetched successfully",
+    data: result.tasks,
+    pagination: result.pagination
   });
 };
 

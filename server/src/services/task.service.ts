@@ -4,7 +4,7 @@ import Task,{ITask} from "../models/Task.js";
 import Project from "../models/Project.js";
 import User from "../models/User.js";
 import {AppError} from "../utils/AppError.js";
-import { CreateTaskInput, UpdateTaskInput } from "../validators/task.validator.js";
+import { CreateTaskInput, UpdateTaskInput, TaskListQueryInput } from "../validators/task.validator.js";
 
 export const createTask = async (
   organizationId: string,
@@ -64,7 +64,8 @@ export const createTask = async (
 export const getTasksByOrganization = async (
   organizationId: string,
   userId: string,
-  role: "admin" | "manager" | "employee"
+  role: "admin" | "manager" | "employee",
+  query: TaskListQueryInput
 ) => {
   if (!mongoose.Types.ObjectId.isValid(organizationId)) {
     throw new AppError("Invalid organization ID", 400);
@@ -74,24 +75,75 @@ export const getTasksByOrganization = async (
     throw new AppError("Invalid user ID", 400);
   }
 
+  const {
+    page,
+    limit,
+    status,
+    priority,
+    project,
+    assignee,
+    search,
+    sortBy,
+    sortOrder
+  } = query;
+
   const filter: Record<string, unknown> = {
     organizationId,
     isDeleted: { $ne: true }
-  } as const;
+  };
 
-  // Employees can only see their assigned tasks
+  // Employees can only see their assigned tasks.
   if (role === "employee") {
     filter.assignee = new mongoose.Types.ObjectId(userId);
+  } else if (assignee) {
+    filter.assignee = new mongoose.Types.ObjectId(assignee);
   }
 
-  const tasks = await Task.find(filter)
-    .populate("project", "name status")
-    .populate("assignee", "name email")
-    .populate("createdBy", "name email")
-    .sort({ createdAt: -1 })
-    .lean();
+  if (status) filter.status = status;
 
-  return tasks;
+  if (priority) filter.priority = priority;
+
+  if (project) {
+    filter.project = new mongoose.Types.ObjectId(project);
+  }
+
+  if (search) {
+    filter.title = {
+      $regex: search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+      $options: "i"
+    };
+  }
+
+  const sort: Record<string, 1 | -1> = {
+    [sortBy]: sortOrder === "asc" ? 1 : -1
+  };
+
+  const skip = (page - 1) * limit;
+
+  const [tasks, totalTasks] = await Promise.all([
+    Task.find(filter)
+      .populate("project", "name status")
+      .populate("assignee", "name email")
+      .populate("createdBy", "name email")
+      .sort(sort)
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+
+    Task.countDocuments(filter)
+  ]);
+
+  return {
+    tasks,
+    pagination: {
+      currentPage: page,
+      limit,
+      totalTasks,
+      totalPages: Math.ceil(totalTasks / limit),
+      hasNextPage: page * limit < totalTasks,
+      hasPreviousPage: page > 1
+    }
+  };
 };
 
 export const getTaskById = async (
