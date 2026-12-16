@@ -96,7 +96,9 @@ export const getTasksByOrganization = async (
 
 export const getTaskById = async (
   organizationId: string,
-  taskId: string
+  taskId: string,
+  userId: string,
+  role: "admin" | "manager" | "employee"
 ) => {
   if (!mongoose.Types.ObjectId.isValid(organizationId)) {
     throw new AppError("Invalid organization ID", 400);
@@ -106,11 +108,22 @@ export const getTaskById = async (
     throw new AppError("Invalid task ID", 400);
   }
 
-  const task = await Task.findOne({
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new AppError("Invalid user ID", 400);
+  }
+
+  const filter: Record<string, unknown> = {
     _id: taskId,
     organizationId,
-    isDeleted: false
-  })
+    isDeleted: { $ne: true }
+  };
+
+  // Employees can only access their assigned tasks
+  if (role === "employee") {
+    filter.assignee = new mongoose.Types.ObjectId(userId);
+  }
+
+  const task = await Task.findOne(filter)
     .populate("project", "name status")
     .populate("assignee", "name email role")
     .populate("createdBy", "name email")
@@ -127,6 +140,8 @@ export const getTaskById = async (
 export const updateTask = async (
   organizationId: string,
   taskId: string,
+  userId: string,
+  role: "admin" | "manager" | "employee",
   input: UpdateTaskInput
 ) => {
   if (!mongoose.Types.ObjectId.isValid(organizationId)) {
@@ -137,15 +152,27 @@ export const updateTask = async (
     throw new AppError("Invalid task ID", 400);
   }
 
-  // Check whether the task belongs to this organization
-  const existingTask = await Task.findOne({
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new AppError("Invalid user ID", 400);
+  }
+
+  const filter: Record<string, unknown> = {
     _id: taskId,
     organizationId,
-    isDeleted: false
-  });
+    isDeleted: { $ne: true }
+  };
 
-  if (!existingTask) {
-    throw new AppError("Task not found", 404);
+  // Employees can only update their assigned tasks
+  if (role === "employee") {
+    filter.assignee = new mongoose.Types.ObjectId(userId);
+
+    // Employees cannot reassign tasks
+    if (input.assignee) {
+      throw new AppError(
+        "Employees cannot reassign tasks",
+        403
+      );
+    }
   }
 
   // Validate new assignee if provided
@@ -166,11 +193,7 @@ export const updateTask = async (
   }
 
   const updatedTask = await Task.findOneAndUpdate(
-    {
-      _id: taskId,
-      organizationId,
-      isDeleted: false
-    },
+    filter,
     {
       $set: input
     },
@@ -190,9 +213,12 @@ export const updateTask = async (
   return updatedTask;
 };
 
+
 export const deleteTask = async (
   organizationId: string,
-  taskId: string
+  taskId: string,
+  userId: string,
+  role: "admin" | "manager" | "employee"
 ) => {
   if (!mongoose.Types.ObjectId.isValid(organizationId)) {
     throw new AppError("Invalid organization ID", 400);
@@ -202,11 +228,23 @@ export const deleteTask = async (
     throw new AppError("Invalid task ID", 400);
   }
 
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new AppError("Invalid user ID", 400);
+  }
+
+  // Only admins and managers can delete tasks
+  if (role === "employee") {
+    throw new AppError(
+      "Employees are not allowed to delete tasks",
+      403
+    );
+  }
+
   const deletedTask = await Task.findOneAndUpdate(
     {
       _id: taskId,
       organizationId,
-      isDeleted: false
+      isDeleted: { $ne: true }
     },
     {
       $set: {

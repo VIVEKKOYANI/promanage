@@ -37,7 +37,7 @@ router.patch(
   "/:id",
   authenticate,
   requireTenant,
-  authorizeRoles("admin", "manager"),
+  authorizeRoles("admin", "manager", "employee"),
   updateTaskController
 );
 

@@ -1,13 +1,21 @@
-
 import { Response } from "express";
 import { AuthenticatedRequest } from "../middleware/auth.middleware.js";
-import { createTaskSchema, updateTaskSchema } from "../validators/task.validator.js";
-import { createTask, getTasksByOrganization, getTaskById, updateTask, deleteTask } from "../services/task.service.js";
-import {AppError} from "../utils/AppError.js";
+import {
+  createTaskSchema,
+  updateTaskSchema,
+} from "../validators/task.validator.js";
+import {
+  createTask,
+  getTasksByOrganization,
+  getTaskById,
+  updateTask,
+  deleteTask,
+} from "../services/task.service.js";
+import { AppError } from "../utils/AppError.js";
 
 export const createTaskController = async (
   req: AuthenticatedRequest,
-  res: Response
+  res: Response,
 ): Promise<void> => {
   const organizationId = req.user!.organizationId;
   const createdBy = req.user!.id;
@@ -21,71 +29,63 @@ export const createTaskController = async (
   const task = await createTask(
     organizationId,
     createdBy,
-    validationResult.data
+    validationResult.data,
   );
 
   res.status(201).json({
     success: true,
     message: "Task created successfully",
     data: {
-      task
-    }
+      task,
+    },
   });
 };
 
-
 export const getTasksController = async (
   req: AuthenticatedRequest,
-  res: Response
+  res: Response,
 ): Promise<void> => {
   const organizationId = req.user!.organizationId;
   const userId = req.user!.id;
   const role = req.user!.role;
 
-  const tasks = await getTasksByOrganization(
-    organizationId,
-    userId,
-    role
-  );
+  const tasks = await getTasksByOrganization(organizationId, userId, role);
 
   res.status(200).json({
     success: true,
     results: tasks.length,
     data: {
-      tasks
-    }
+      tasks,
+    },
   });
 };
 
-
 export const getTaskByIdController = async (
   req: AuthenticatedRequest,
-  res: Response
+  res: Response,
 ): Promise<void> => {
   const organizationId = req.user!.organizationId;
+  const userId = req.user!.id;
+  const role = req.user!.role;
   const taskId = req.params.id;
 
   if (typeof taskId !== "string") {
     throw new AppError("Invalid task ID", 400);
   }
 
-  const task = await getTaskById(
-    organizationId,
-    taskId
-  );
+  const task = await getTaskById(organizationId, taskId, userId, role);
 
   res.status(200).json({
     success: true,
     data: {
-      task
-    }
+      task,
+    },
   });
 };
 
-
 export const updateTaskController = async (
   req: AuthenticatedRequest,
-  res: Response
+  res: Response,
 ): Promise<void> => {
   const organizationId = req.user!.organizationId;
   const taskId = req.params.id;
@@ -103,22 +103,23 @@ export const updateTaskController = async (
   const task = await updateTask(
     organizationId,
     taskId,
-    validationResult.data
+    req.user!.id,
+    req.user!.role,
+    validationResult.data,
   );
 
   res.status(200).json({
     success: true,
     message: "Task updated successfully",
     data: {
-      task
-    }
+      task,
+    },
   });
 };
 
-
 export const deleteTaskController = async (
   req: AuthenticatedRequest,
-  res: Response
+  res: Response,
 ): Promise<void> => {
   const organizationId = req.user!.organizationId;
   const taskId = req.params.id;
@@ -127,10 +128,15 @@ export const deleteTaskController = async (
     throw new AppError("Invalid task ID", 400);
   }
 
-  await deleteTask(organizationId, taskId);
+  await deleteTask(
+  organizationId,
+  taskId,
+  req.user!.id,
+  req.user!.role
+);
 
   res.status(200).json({
     success: true,
-    message: "Task deleted successfully"
+    message: "Task deleted successfully",
   });
 };
