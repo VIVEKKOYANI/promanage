@@ -6,7 +6,7 @@ import Task from "../models/Task.js";
 
 import {AppError} from "../utils/AppError.js";
 
-import { CreateCommentInput } from "../validators/comment.validator.js";
+import { CreateCommentInput, UpdateCommentInput } from "../validators/comment.validator.js";
 
 type UserRole = "admin" | "manager" | "employee";
 
@@ -124,4 +124,64 @@ export const getCommentsByTask = async (
     .lean();
 
   return comments;
+};
+
+/**
+ * Update Comment Service
+ *
+ * Admin and Manager can update comments
+ * within their organization.
+ * Employees can update only their own comments.
+ */
+
+export const updateComment = async (
+  organizationId: string,
+  commentId: string,
+  userId: string,
+  role: UserRole,
+  input: UpdateCommentInput
+) => {
+  // Validate IDs
+  if (!mongoose.Types.ObjectId.isValid(organizationId)) {
+    throw new AppError("Invalid organization ID", 400);
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(commentId)) {
+    throw new AppError("Invalid comment ID", 400);
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new AppError("Invalid user ID", 400);
+  }
+
+  // Organization-level access
+  const filter: Record<string, unknown> = {
+    _id: commentId,
+    organizationId,
+    isDeleted: { $ne: true }
+  };
+
+  // Employees can update only their own comments.
+  if (role === "employee") {
+    filter.user = new mongoose.Types.ObjectId(userId);
+  }
+
+  const comment = await Comment.findOneAndUpdate(
+    filter,
+    {
+      $set: {
+        message: input.message
+      }
+    },
+    {
+      new: true,
+      runValidators: true
+    }
+  ).populate("user", "name email");
+
+  if (!comment) {
+    throw new AppError("Comment not found", 404);
+  }
+
+  return comment;
 };

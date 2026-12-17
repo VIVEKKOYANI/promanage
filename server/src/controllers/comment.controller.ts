@@ -4,12 +4,14 @@ import { Response } from "express";
 import { AuthenticatedRequest } from "../middleware/auth.middleware.js";
 
 import {
-  createCommentSchema
+  createCommentSchema,
+  updateCommentSchema
 } from "../validators/comment.validator.js";
 
 import {
   createComment,
-  getCommentsByTask
+  getCommentsByTask,
+  updateComment
 } from "../services/comment.service.js";
 
 import {AppError} from "../utils/AppError.js";
@@ -75,5 +77,45 @@ export const getCommentsByTaskController = async (
     success: true,
     message: "Comments fetched successfully",
     data: comments
+  });
+};
+
+/**
+ * Update Comment Controller
+ */
+export const updateCommentController = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  const organizationId = req.user!.organizationId;
+  const userId = req.user!.id;
+  const role = req.user!.role;
+
+  const commentId = req.params.id;
+
+  if (typeof commentId !== "string") {
+    throw new AppError("Invalid comment ID", 400);
+  }
+
+  const validationResult = updateCommentSchema.safeParse(
+    req.body
+  );
+
+  if (!validationResult.success) {
+    throw new AppError("Validation failed", 400);
+  }
+
+  const comment = await updateComment(
+    organizationId,
+    commentId,
+    userId,
+    role,
+    validationResult.data
+  );
+
+  res.status(200).json({
+    success: true,
+    message: "Comment updated successfully",
+    data: comment
   });
 };
