@@ -1,11 +1,25 @@
-
 import mongoose from "mongoose";
-import Task,{ITask} from "../models/Task.js";
+
+import Task from "../models/Task.js";
 import Project from "../models/Project.js";
 import User from "../models/User.js";
-import {AppError} from "../utils/AppError.js";
-import { CreateTaskInput, UpdateTaskInput, TaskListQueryInput } from "../validators/task.validator.js";
 
+import { AppError } from "../utils/AppError.js";
+
+import {
+  CreateTaskInput,
+  UpdateTaskInput,
+  TaskListQueryInput
+} from "../validators/task.validator.js";
+
+import { createNotification } from "./notification.service.js";
+
+/**
+ * Create Task
+ *
+ * Validates project and assignee.
+ * Automatically notifies the assigned employee.
+ */
 export const createTask = async (
   organizationId: string,
   createdBy: string,
@@ -19,7 +33,7 @@ export const createTask = async (
     throw new AppError("Invalid user ID", 400);
   }
 
-  // Verify that the project belongs to this organization
+  // Verify that the project belongs to this organization.
   const project = await Project.findOne({
     _id: input.project,
     organizationId,
@@ -30,8 +44,7 @@ export const createTask = async (
     throw new AppError("Project not found", 404);
   }
 
-  // Verify that the assignee is an active employee
-  // within the same organization
+  // Verify that the assignee is an active employee.
   const assignee = await User.findOne({
     _id: input.assignee,
     organizationId,
@@ -57,10 +70,23 @@ export const createTask = async (
     dueDate: input.dueDate
   });
 
+  // Do not notify the creator if they are also the assignee.
+  if (assignee._id.toString() !== createdBy) {
+    await createNotification(organizationId, {
+      recipient: assignee._id.toString(),
+      message: `A new task "${task.title}" has been assigned to you.`,
+      type: "task"
+    });
+  }
+
   return task;
 };
 
-
+/**
+ * Get Tasks By Organization
+ *
+ * Employees can only see their assigned tasks.
+ */
 export const getTasksByOrganization = async (
   organizationId: string,
   userId: string,
@@ -146,6 +172,11 @@ export const getTasksByOrganization = async (
   };
 };
 
+/**
+ * Get Single Task
+ *
+ * Employees can only access their assigned tasks.
+ */
 export const getTaskById = async (
   organizationId: string,
   taskId: string,
@@ -170,7 +201,7 @@ export const getTaskById = async (
     isDeleted: { $ne: true }
   };
 
-  // Employees can only access their assigned tasks
+  // Employees can only access their assigned tasks.
   if (role === "employee") {
     filter.assignee = new mongoose.Types.ObjectId(userId);
   }
@@ -188,7 +219,12 @@ export const getTaskById = async (
   return task;
 };
 
-// Update an existing task
+/**
+ * Update Task
+ *
+ * Employees can only update their assigned tasks.
+ * Automatically notifies the current/new assignee.
+ */
 export const updateTask = async (
   organizationId: string,
   taskId: string,
@@ -214,11 +250,11 @@ export const updateTask = async (
     isDeleted: { $ne: true }
   };
 
-  // Employees can only update their assigned tasks
+  // Employees can only update their assigned tasks.
   if (role === "employee") {
     filter.assignee = new mongoose.Types.ObjectId(userId);
 
-    // Employees cannot reassign tasks
+    // Employees cannot reassign tasks.
     if (input.assignee) {
       throw new AppError(
         "Employees cannot reassign tasks",
@@ -227,7 +263,7 @@ export const updateTask = async (
     }
   }
 
-  // Validate new assignee if provided
+  // Validate new assignee if provided.
   if (input.assignee) {
     const assignee = await User.findOne({
       _id: input.assignee,
@@ -243,6 +279,15 @@ export const updateTask = async (
       );
     }
   }
+
+  // Get the existing task before updating.
+  const existingTask = await Task.findOne(filter);
+
+  if (!existingTask) {
+    throw new AppError("Task not found", 404);
+  }
+
+  const previousAssigneeId = existingTask.assignee.toString();
 
   const updatedTask = await Task.findOneAndUpdate(
     filter,
@@ -262,10 +307,35 @@ export const updateTask = async (
     throw new AppError("Task not found", 404);
   }
 
+  const newAssigneeId = input.assignee
+  ? input.assignee.toString()
+  : previousAssigneeId;
+
+  // If the task was reassigned, notify the new assignee.
+  if (newAssigneeId !== previousAssigneeId) {
+    await createNotification(organizationId, {
+      recipient: newAssigneeId,
+      message: `Task "${updatedTask.title}" has been assigned to you.`,
+      type: "task"
+    });
+  } else {
+    // Otherwise notify the existing assignee about the update.
+    await createNotification(organizationId, {
+      recipient: newAssigneeId,
+      message: `Task "${updatedTask.title}" has been updated.`,
+      type: "task"
+    });
+  }
+
   return updatedTask;
 };
 
-
+/**
+ * Delete Task
+ *
+ * Only admins and managers can delete tasks.
+ * Automatically notifies the assigned employee.
+ */
 export const deleteTask = async (
   organizationId: string,
   taskId: string,
@@ -284,7 +354,7 @@ export const deleteTask = async (
     throw new AppError("Invalid user ID", 400);
   }
 
-  // Only admins and managers can delete tasks
+  // Only admins and managers can delete tasks.
   if (role === "employee") {
     throw new AppError(
       "Employees are not allowed to delete tasks",
@@ -313,6 +383,13 @@ export const deleteTask = async (
   if (!deletedTask) {
     throw new AppError("Task not found", 404);
   }
+
+  // Notify the assigned employee.
+  await createNotification(organizationId, {
+    recipient: deletedTask.assignee.toString(),
+    message: `Task "${deletedTask.title}" has been deleted.`,
+    type: "task"
+  });
 
   return deletedTask;
 };

@@ -1,13 +1,17 @@
-
 import mongoose from "mongoose";
 
 import Project from "../models/Project.js";
 import Team from "../models/Team.js";
 import User from "../models/User.js";
 
-import {AppError} from "../utils/AppError.js";
+import { AppError } from "../utils/AppError.js";
 
-import { CreateProjectInput, UpdateProjectInput  } from "../validators/project.validator.js";
+import {
+  CreateProjectInput,
+  UpdateProjectInput
+} from "../validators/project.validator.js";
+
+import { createNotification } from "./notification.service.js";
 
 /**
  * Get Projects By Organization
@@ -21,7 +25,7 @@ export const getProjectsByOrganization = async (
 
   const projects = await Project.find({
     organizationId,
-    isDeleted: false
+    isDeleted: { $ne: true }
   })
     .sort({ createdAt: -1 })
     .lean();
@@ -34,6 +38,8 @@ export const getProjectsByOrganization = async (
  *
  * Ensures the team and manager belong
  * to the authenticated user's organization.
+ *
+ * Sends automatic notification to the project manager.
  */
 export const createProject = async (
   organizationId: string,
@@ -86,6 +92,13 @@ export const createProject = async (
     deadline: input.deadline
   });
 
+  // Notify the assigned project manager.
+  await createNotification(organizationId, {
+    recipient: manager._id.toString(),
+    message: `You have been assigned to manage project "${project.name}".`,
+    type: "project"
+  });
+
   return project;
 };
 
@@ -94,6 +107,8 @@ export const createProject = async (
  *
  * Updates a project only within
  * the authenticated user's organization.
+ *
+ * Sends notification to the project manager.
  */
 export const updateProject = async (
   organizationId: string,
@@ -111,7 +126,8 @@ export const updateProject = async (
   const project = await Project.findOneAndUpdate(
     {
       _id: projectId,
-      organizationId: new mongoose.Types.ObjectId(organizationId)
+      organizationId,
+      isDeleted: { $ne: true }
     },
     {
       $set: input
@@ -120,13 +136,20 @@ export const updateProject = async (
       new: true,
       runValidators: true
     }
-  ).lean();
+  );
 
   if (!project) {
     throw new AppError("Project not found", 404);
   }
 
-  return project;
+  // Notify the project manager.
+  await createNotification(organizationId, {
+    recipient: project.manager.toString(),
+    message: `Project "${project.name}" has been updated.`,
+    type: "project"
+  });
+
+  return project.toObject();
 };
 
 /**
@@ -134,6 +157,8 @@ export const updateProject = async (
  *
  * Soft deletes a project within
  * the authenticated user's organization.
+ *
+ * Sends notification to the project manager.
  */
 export const deleteProject = async (
   organizationId: string,
@@ -151,7 +176,7 @@ export const deleteProject = async (
     {
       _id: projectId,
       organizationId,
-      isDeleted: false
+      isDeleted: { $ne: true }
     },
     {
       $set: {
@@ -163,11 +188,18 @@ export const deleteProject = async (
       new: true,
       runValidators: true
     }
-  ).lean();
+  );
 
   if (!project) {
     throw new AppError("Project not found", 404);
   }
+
+  // Notify the project manager.
+  await createNotification(organizationId, {
+    recipient: project.manager.toString(),
+    message: `Project "${project.name}" has been deleted.`,
+    type: "project"
+  });
 
   return {
     id: project._id.toString(),
@@ -198,7 +230,7 @@ export const getProjectById = async (
   const project = await Project.findOne({
     _id: projectId,
     organizationId,
-    isDeleted: false
+    isDeleted: { $ne: true }
   })
     .populate("team", "name description")
     .populate("manager", "name email role")
