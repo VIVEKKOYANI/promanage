@@ -1,11 +1,20 @@
+
 import mongoose, { Schema, Document } from "mongoose";
+
+export type NotificationType =
+  | "task"
+  | "project"
+  | "system";
 
 export interface INotification extends Document {
   recipient: mongoose.Types.ObjectId;
   organizationId: mongoose.Types.ObjectId;
   message: string;
-  type: "task" | "project" | "system";
+  type: NotificationType;
   isRead: boolean;
+  readAt?: Date | null;
+  isDeleted: boolean;
+  deletedAt?: Date | null;
 }
 
 const notificationSchema = new Schema<INotification>(
@@ -26,18 +35,37 @@ const notificationSchema = new Schema<INotification>(
       type: String,
       required: true,
       trim: true,
+      minlength: 1,
       maxlength: 500
     },
 
     type: {
       type: String,
       enum: ["task", "project", "system"],
-      default: "system"
+      default: "system",
+      required: true
     },
 
     isRead: {
       type: Boolean,
-      default: false
+      default: false,
+      required: true
+    },
+
+    readAt: {
+      type: Date,
+      default: null
+    },
+
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      required: true
+    },
+
+    deletedAt: {
+      type: Date,
+      default: null
     }
   },
   {
@@ -45,7 +73,22 @@ const notificationSchema = new Schema<INotification>(
   }
 );
 
-notificationSchema.index({ recipient: 1, isRead: 1, createdAt: -1 });
+// Recipient notification listing and unread filtering.
+notificationSchema.index({
+  organizationId: 1,
+  recipient: 1,
+  isDeleted: 1,
+  isRead: 1,
+  createdAt: -1
+});
+
+// Notification type filtering.
+notificationSchema.index({
+  organizationId: 1,
+  recipient: 1,
+  type: 1,
+  createdAt: -1
+});
 
 const Notification = mongoose.model<INotification>(
   "Notification",
