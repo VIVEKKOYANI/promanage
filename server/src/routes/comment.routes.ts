@@ -7,7 +7,8 @@ import { requireTenant } from "../middleware/tenant.middleware.js";
 import {
   createCommentController,
   getCommentsByTaskController,
-  updateCommentController
+  updateCommentController,
+  deleteCommentController
 } from "../controllers/comment.controller.js";
 
 const router = Router();
@@ -24,5 +25,8 @@ router.get("/task/:taskId", getCommentsByTaskController);
 
 // Update Comment
 router.put("/:id", updateCommentController);
+
+// Delete Comment
+router.delete("/:id", deleteCommentController);
 
 export default router;

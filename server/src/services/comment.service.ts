@@ -185,3 +185,64 @@ export const updateComment = async (
 
   return comment;
 };
+
+/**
+ * Delete Comment Service
+ *
+ * Soft deletes a comment.
+ * Admin and Manager can delete comments
+ * within their organization.
+ * Employees can delete only their own comments.
+ */
+
+export const deleteComment = async (
+  organizationId: string,
+  commentId: string,
+  userId: string,
+  role: UserRole
+) => {
+  // Validate IDs
+  if (!mongoose.Types.ObjectId.isValid(organizationId)) {
+    throw new AppError("Invalid organization ID", 400);
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(commentId)) {
+    throw new AppError("Invalid comment ID", 400);
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new AppError("Invalid user ID", 400);
+  }
+
+  // Organization-level access
+  const filter: Record<string, unknown> = {
+    _id: commentId,
+    organizationId,
+    isDeleted: { $ne: true }
+  };
+
+  // Employees can delete only their own comments.
+  if (role === "employee") {
+    filter.user = new mongoose.Types.ObjectId(userId);
+  }
+
+  const comment = await Comment.findOneAndUpdate(
+    filter,
+    {
+      $set: {
+        isDeleted: true,
+        deletedAt: new Date()
+      }
+    },
+    {
+      new: true,
+      runValidators: true
+    }
+  );
+
+  if (!comment) {
+    throw new AppError("Comment not found", 404);
+  }
+
+  return comment;
+};

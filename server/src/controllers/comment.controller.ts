@@ -11,7 +11,8 @@ import {
 import {
   createComment,
   getCommentsByTask,
-  updateComment
+  updateComment,
+  deleteComment
 } from "../services/comment.service.js";
 
 import {AppError} from "../utils/AppError.js";
@@ -117,5 +118,35 @@ export const updateCommentController = async (
     success: true,
     message: "Comment updated successfully",
     data: comment
+  });
+};
+
+/**
+ * Delete Comment Controller
+ */
+export const deleteCommentController = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  const organizationId = req.user!.organizationId;
+  const userId = req.user!.id;
+  const role = req.user!.role;
+
+  const commentId = req.params.id;
+
+  if (typeof commentId !== "string") {
+    throw new AppError("Invalid comment ID", 400);
+  }
+
+  await deleteComment(
+    organizationId,
+    commentId,
+    userId,
+    role
+  );
+
+  res.status(200).json({
+    success: true,
+    message: "Comment deleted successfully"
   });
 };
