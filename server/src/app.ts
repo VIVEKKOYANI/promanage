@@ -17,6 +17,7 @@ import taskRoutes from "./routes/task.routes.js";
 import commentRoutes from "./routes/comment.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
 import dashboardRoutes from "./routes/dashboard.routes.js";
+import activityLogRoutes from "./routes/activityLog.routes.js";
 
 import { errorHandler } from "./middleware/error.middleware.js";
 
@@ -107,6 +108,9 @@ app.use("/api/notifications", notificationRoutes);
 
 // Dashboard Routes
 app.use("/api/dashboard", dashboardRoutes);
+
+// Activity Log Routes
+app.use("/api/activity-logs", activityLogRoutes);
 
 // Global Error Handler
 // Always register this after all routes.
