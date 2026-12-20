@@ -13,6 +13,7 @@ import {
 } from "../validators/task.validator.js";
 
 import { createNotification } from "./notification.service.js";
+import { createActivityLog } from "./activityLog.service.js";
 
 /**
  * Create Task
@@ -78,6 +79,20 @@ export const createTask = async (
       type: "task"
     });
   }
+
+  await createActivityLog({
+  organizationId,
+  userId: createdBy,
+  action: "create",
+  resource: "task",
+  resourceId: task._id.toString(),
+  description: `Created task "${task.title}"`,
+  metadata: {
+    projectId: project._id.toString(),
+    assigneeId: assignee._id.toString(),
+    priority: task.priority
+  }
+});
 
   return task;
 };
@@ -327,6 +342,20 @@ export const updateTask = async (
     });
   }
 
+  await createActivityLog({
+  organizationId,
+  userId,
+  action: "update",
+  resource: "task",
+  resourceId: taskId,
+  description: `Updated task "${updatedTask.title}"`,
+  metadata: {
+    changedFields: Object.keys(input),
+    previousAssigneeId,
+    newAssigneeId
+  }
+});
+
   return updatedTask;
 };
 
@@ -390,6 +419,18 @@ export const deleteTask = async (
     message: `Task "${deletedTask.title}" has been deleted.`,
     type: "task"
   });
+
+  await createActivityLog({
+  organizationId,
+  userId,
+  action: "delete",
+  resource: "task",
+  resourceId: taskId,
+  description: `Deleted task "${deletedTask.title}"`,
+  metadata: {
+    assigneeId: deletedTask.assignee.toString()
+  }
+});
 
   return deletedTask;
 };

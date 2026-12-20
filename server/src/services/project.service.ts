@@ -12,6 +12,7 @@ import {
 } from "../validators/project.validator.js";
 
 import { createNotification } from "./notification.service.js";
+import { createActivityLog } from "./activityLog.service.js";
 
 /**
  * Get Projects By Organization
@@ -43,6 +44,7 @@ export const getProjectsByOrganization = async (
  */
 export const createProject = async (
   organizationId: string,
+  userId: string,
   input: CreateProjectInput
 ) => {
   if (!mongoose.Types.ObjectId.isValid(organizationId)) {
@@ -92,6 +94,19 @@ export const createProject = async (
     deadline: input.deadline
   });
 
+  await createActivityLog({
+  organizationId,
+  userId,
+  action: "create",
+  resource: "project",
+  resourceId: project._id.toString(),
+  description: `Created project "${project.name}"`,
+  metadata: {
+    teamId: project.team.toString(),
+    managerId: project.manager.toString()
+  }
+});
+
   // Notify the assigned project manager.
   await createNotification(organizationId, {
     recipient: manager._id.toString(),
@@ -112,6 +127,7 @@ export const createProject = async (
  */
 export const updateProject = async (
   organizationId: string,
+  userId: string,
   projectId: string,
   input: UpdateProjectInput
 ) => {
@@ -142,6 +158,18 @@ export const updateProject = async (
     throw new AppError("Project not found", 404);
   }
 
+  await createActivityLog({
+  organizationId,
+  userId,
+  action: "update",
+  resource: "project",
+  resourceId: projectId,
+  description: `Updated project "${project.name}"`,
+  metadata: {
+    changedFields: Object.keys(input)
+  }
+});
+
   // Notify the project manager.
   await createNotification(organizationId, {
     recipient: project.manager.toString(),
@@ -162,6 +190,7 @@ export const updateProject = async (
  */
 export const deleteProject = async (
   organizationId: string,
+  userId: string,
   projectId: string
 ) => {
   if (!mongoose.Types.ObjectId.isValid(organizationId)) {
@@ -193,6 +222,15 @@ export const deleteProject = async (
   if (!project) {
     throw new AppError("Project not found", 404);
   }
+
+  await createActivityLog({
+  organizationId,
+  userId,
+  action: "delete",
+  resource: "project",
+  resourceId: projectId,
+  description: `Deleted project "${project.name}"`
+});
 
   // Notify the project manager.
   await createNotification(organizationId, {

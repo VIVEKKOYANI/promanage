@@ -53,6 +53,7 @@ export const createProjectController = async (
 
   const project = await createProject(
     organizationId,
+    req.user!.id,
     validation.data
   );
 
@@ -89,6 +90,7 @@ export const updateProjectController = async (
 
   const project = await updateProject(
     organizationId,
+    req.user!.id,
     projectId,
     validation.data
   );
@@ -120,6 +122,7 @@ export const deleteProjectController = async (
 
   const project = await deleteProject(
     organizationId,
+    req.user!.id,
     projectId
   );
 
