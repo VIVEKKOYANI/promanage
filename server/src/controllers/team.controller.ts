@@ -25,6 +25,7 @@ export const createTeamController = async (
 
   const team = await createTeam(
     organizationId,
+    req.user!.id,
     validation.data
   );
 

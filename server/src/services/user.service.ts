@@ -6,6 +6,7 @@ import User from "../models/User.js";
 import {AppError} from "../utils/AppError.js";
 
 import { CreateManagerInput } from "../validators/user.validator.js";
+import { createActivityLog } from "./activityLog.service.js";
 
 /**
  * Create Manager Service
@@ -15,6 +16,7 @@ import { CreateManagerInput } from "../validators/user.validator.js";
  */
 export const createManager = async (
   organizationId: string,
+  userId: string,
   input: CreateManagerInput
 ) => {
   if (!mongoose.Types.ObjectId.isValid(organizationId)) {
@@ -42,6 +44,19 @@ export const createManager = async (
     organizationId: organizationObjectId,
     isActive: true
   });
+
+  await createActivityLog({
+  organizationId,
+  userId,
+  action: "create",
+  resource: "user",
+  resourceId: manager._id.toString(),
+  description: `Created manager "${manager.name}"`,
+  metadata: {
+    role: manager.role,
+    email: manager.email
+  }
+});
 
   return {
     id: manager._id.toString(),

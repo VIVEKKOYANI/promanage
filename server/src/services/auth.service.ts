@@ -22,6 +22,8 @@ import type { LoginInput } from "../validators/auth.validator.js";
 import { env } from "../config/env.js";
 import { AppError } from "../utils/AppError.js";
 
+import { createActivityLog } from "./activityLog.service.js";
+
 const SALT_ROUNDS = 12;
 
 interface RegisterResult {
@@ -126,6 +128,19 @@ export const registerOrganization = async (
       throw new Error("REGISTRATION_FAILED");
     }
 
+    await createActivityLog({
+      organizationId: result.user.organizationId,
+      userId: result.user.id,
+      action: "create",
+      resource: "user",
+      resourceId: result.user.id,
+      description: `Registered organization "${result.organization.name}"`,
+      metadata: {
+        role: "admin",
+        organizationName: result.organization.name,
+      },
+    });
+
     return result;
   } catch (error: unknown) {
     // Handle duplicate email or slug conflicts.
@@ -200,6 +215,18 @@ export const loginUser = async (input: LoginInput) => {
   );
 
   const refreshTokenData = await createRefreshToken(user._id.toString());
+
+  await createActivityLog({
+    organizationId: user.organizationId.toString(),
+    userId: user._id.toString(),
+    action: "login",
+    resource: "user",
+    resourceId: user._id.toString(),
+    description: `User "${user.name}" logged in`,
+    metadata: {
+      role: user.role,
+    },
+  });
 
   // Return safe user data
   return {
@@ -276,13 +303,13 @@ export const refreshUserSession = async (token: string) => {
 
     const transactionResult = await session.withTransaction(async () => {
       const storedToken = await RefreshToken.findOne({
-        tokenHash
+        tokenHash,
       }).session(session);
 
       if (!storedToken) {
         return {
           success: false as const,
-          error: new AppError("Invalid refresh token", 401)
+          error: new AppError("Invalid refresh token", 401),
         };
       }
 
@@ -291,15 +318,15 @@ export const refreshUserSession = async (token: string) => {
         await RefreshToken.updateMany(
           { familyId: storedToken.familyId },
           { $set: { revokedAt: new Date() } },
-          { session }
+          { session },
         );
 
         return {
           success: false as const,
           error: new AppError(
             "Refresh token reuse detected. Please log in again.",
-            401
-          )
+            401,
+          ),
         };
       }
 
@@ -308,48 +335,46 @@ export const refreshUserSession = async (token: string) => {
         await RefreshToken.updateOne(
           { _id: storedToken._id },
           { $set: { revokedAt: new Date() } },
-          { session }
+          { session },
         );
 
         return {
           success: false as const,
-          error: new AppError("Refresh token expired", 401)
+          error: new AppError("Refresh token expired", 401),
         };
       }
 
       // Find user
-      const user = await User.findById(
-        storedToken.userId
-      ).session(session);
+      const user = await User.findById(storedToken.userId).session(session);
 
       if (!user || !user.isActive) {
         await RefreshToken.updateMany(
           { familyId: storedToken.familyId },
           { $set: { revokedAt: new Date() } },
-          { session }
+          { session },
         );
 
         return {
           success: false as const,
-          error: new AppError("User account is inactive", 403)
+          error: new AppError("User account is inactive", 403),
         };
       }
 
       // Verify organization
       const organization = await Organization.findById(
-        user.organizationId
+        user.organizationId,
       ).session(session);
 
       if (!organization || !organization.isActive) {
         await RefreshToken.updateMany(
           { familyId: storedToken.familyId },
           { $set: { revokedAt: new Date() } },
-          { session }
+          { session },
         );
 
         return {
           success: false as const,
-          error: new AppError("Organization is inactive", 403)
+          error: new AppError("Organization is inactive", 403),
         };
       }
 
@@ -358,8 +383,7 @@ export const refreshUserSession = async (token: string) => {
       const newTokenHash = hashRefreshToken(newRefreshToken);
 
       const expiresAt = new Date(
-        Date.now() +
-          REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000
+        Date.now() + REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000,
       );
 
       // Store new token in the same token family
@@ -369,10 +393,10 @@ export const refreshUserSession = async (token: string) => {
             userId: user._id,
             tokenHash: newTokenHash,
             familyId: storedToken.familyId,
-            expiresAt
-          }
+            expiresAt,
+          },
         ],
-        { session }
+        { session },
       );
 
       // Revoke old token and link replacement
@@ -381,10 +405,10 @@ export const refreshUserSession = async (token: string) => {
         {
           $set: {
             revokedAt: new Date(),
-            replacedByTokenHash: newTokenHash
-          }
+            replacedByTokenHash: newTokenHash,
+          },
         },
-        { session }
+        { session },
       );
 
       // Generate new access token
@@ -392,10 +416,10 @@ export const refreshUserSession = async (token: string) => {
         {
           sub: user._id.toString(),
           organizationId: user.organizationId.toString(),
-          role: user.role
+          role: user.role,
         },
         env.JWT_ACCESS_SECRET,
-        { expiresIn: "15m" }
+        { expiresIn: "15m" },
       );
 
       return {
@@ -408,9 +432,9 @@ export const refreshUserSession = async (token: string) => {
             name: user.name,
             email: user.email,
             role: user.role,
-            organizationId: user.organizationId.toString()
-          }
-        }
+            organizationId: user.organizationId.toString(),
+          },
+        },
       };
     });
 
@@ -423,7 +447,6 @@ export const refreshUserSession = async (token: string) => {
     }
 
     return transactionResult.data;
-
   } finally {
     await session.endSession();
   }
@@ -438,9 +461,20 @@ export const refreshUserSession = async (token: string) => {
 export const logoutUser = async (token: string): Promise<void> => {
   const tokenHash = hashRefreshToken(token);
 
-  await RefreshToken.updateOne(
+  // Find active refresh token before revoking it.
+  const storedToken = await RefreshToken.findOne({
+    tokenHash,
+    revokedAt: null
+  }).select("userId");
+
+  if (!storedToken) {
+    return;
+  }
+
+  // Revoke refresh token.
+  const result = await RefreshToken.updateOne(
     {
-      tokenHash,
+      _id: storedToken._id,
       revokedAt: null
     },
     {
@@ -449,4 +483,27 @@ export const logoutUser = async (token: string): Promise<void> => {
       }
     }
   );
+
+  if (result.modifiedCount === 0) {
+    return;
+  }
+
+  const user = await User.findById(storedToken.userId)
+    .select("_id organizationId name");
+
+  if (!user) {
+    return;
+  }
+
+  await createActivityLog({
+    organizationId: user.organizationId.toString(),
+    userId: user._id.toString(),
+    action: "login",
+    resource: "user",
+    resourceId: user._id.toString(),
+    description: `User "${user.name}" logged out`,
+    metadata: {
+      event: "logout"
+    }
+  });
 };

@@ -2,9 +2,10 @@ import mongoose from "mongoose";
 
 import Team from "../models/Team.js";
 import User from "../models/User.js";
-import {AppError} from "../utils/AppError.js";
+import { AppError } from "../utils/AppError.js";
 
 import type { CreateTeamInput } from "../validators/team.validator.js";
+import { createActivityLog } from "./activityLog.service.js";
 
 /**
  * Create Team Service
@@ -14,32 +15,30 @@ import type { CreateTeamInput } from "../validators/team.validator.js";
  */
 export const createTeam = async (
   organizationId: string,
-  input: CreateTeamInput
+  userId: string,
+  input: CreateTeamInput,
 ) => {
   if (!mongoose.Types.ObjectId.isValid(organizationId)) {
     throw new AppError("Invalid organization ID", 400);
   }
 
-  const organizationObjectId =
-    new mongoose.Types.ObjectId(organizationId);
+  const organizationObjectId = new mongoose.Types.ObjectId(organizationId);
 
   const teamLead = await User.findOne({
     _id: input.teamLead,
     organizationId: organizationObjectId,
     role: "manager",
-    isActive: true
+    isActive: true,
   }).select("_id");
 
   if (!teamLead) {
     throw new AppError(
       "Team Lead must be an active manager in your organization",
-      400
+      400,
     );
   }
 
-  const memberIds = input.members.filter(
-    (id) => id !== input.teamLead
-  );
+  const memberIds = input.members.filter((id) => id !== input.teamLead);
 
   const uniqueMemberIds = [...new Set(memberIds)];
 
@@ -48,14 +47,11 @@ export const createTeam = async (
       _id: { $in: uniqueMemberIds },
       organizationId: organizationObjectId,
       role: "employee",
-      isActive: true
+      isActive: true,
     });
 
     if (validMembers !== uniqueMemberIds.length) {
-      throw new AppError(
-        "One or more members are invalid or inactive",
-        400
-      );
+      throw new AppError("One or more members are invalid or inactive", 400);
     }
   }
 
@@ -64,7 +60,20 @@ export const createTeam = async (
     description: input.description,
     organizationId: organizationObjectId,
     teamLead: teamLead._id,
-    members: uniqueMemberIds
+    members: uniqueMemberIds,
+  });
+
+  await createActivityLog({
+    organizationId,
+    userId,
+    action: "create",
+    resource: "team",
+    resourceId: team._id.toString(),
+    description: `Created team "${team.name}"`,
+    metadata: {
+      teamLead: team.teamLead?.toString(),
+      memberCount: team.members.length,
+    },
   });
 
   return {
@@ -73,6 +82,6 @@ export const createTeam = async (
     description: team.description,
     organizationId: team.organizationId.toString(),
     teamLead: team.teamLead?.toString(),
-    members: team.members.map((member) => member.toString())
+    members: team.members.map((member) => member.toString()),
   };
 };

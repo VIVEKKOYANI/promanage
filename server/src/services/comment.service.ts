@@ -1,12 +1,15 @@
-
 import mongoose from "mongoose";
 
 import Comment from "../models/Comment.js";
 import Task from "../models/Task.js";
 
-import {AppError} from "../utils/AppError.js";
+import { AppError } from "../utils/AppError.js";
 
-import { CreateCommentInput, UpdateCommentInput } from "../validators/comment.validator.js";
+import {
+  CreateCommentInput,
+  UpdateCommentInput,
+} from "../validators/comment.validator.js";
+import { createActivityLog } from "./activityLog.service.js";
 
 type UserRole = "admin" | "manager" | "employee";
 
@@ -21,7 +24,7 @@ export const createComment = async (
   organizationId: string,
   userId: string,
   role: UserRole,
-  input: CreateCommentInput
+  input: CreateCommentInput,
 ) => {
   // Validate Organization ID
   if (!mongoose.Types.ObjectId.isValid(organizationId)) {
@@ -42,7 +45,7 @@ export const createComment = async (
   const taskFilter: Record<string, unknown> = {
     _id: input.task,
     organizationId,
-    isDeleted: { $ne: true }
+    isDeleted: { $ne: true },
   };
 
   // Employees can comment only on their assigned tasks.
@@ -61,12 +64,23 @@ export const createComment = async (
     task: task._id,
     user: new mongoose.Types.ObjectId(userId),
     organizationId: new mongoose.Types.ObjectId(organizationId),
-    message: input.message
+    message: input.message,
+  });
+
+  await createActivityLog({
+    organizationId,
+    userId,
+    action: "create",
+    resource: "comment",
+    resourceId: comment._id.toString(),
+    description: `Added a comment to task "${task.title}"`,
+    metadata: {
+      taskId: task._id.toString(),
+    },
   });
 
   return comment;
 };
-
 
 /**
  * Get Comments By Task Service
@@ -79,7 +93,7 @@ export const getCommentsByTask = async (
   organizationId: string,
   taskId: string,
   userId: string,
-  role: UserRole
+  role: UserRole,
 ) => {
   // Validate Organization ID
   if (!mongoose.Types.ObjectId.isValid(organizationId)) {
@@ -100,7 +114,7 @@ export const getCommentsByTask = async (
   const taskFilter: Record<string, unknown> = {
     _id: taskId,
     organizationId,
-    isDeleted: { $ne: true }
+    isDeleted: { $ne: true },
   };
 
   if (role === "employee") {
@@ -117,7 +131,7 @@ export const getCommentsByTask = async (
   const comments = await Comment.find({
     task: task._id,
     organizationId,
-    isDeleted: { $ne: true }
+    isDeleted: { $ne: true },
   })
     .populate("user", "name email")
     .sort({ createdAt: 1 })
@@ -139,7 +153,7 @@ export const updateComment = async (
   commentId: string,
   userId: string,
   role: UserRole,
-  input: UpdateCommentInput
+  input: UpdateCommentInput,
 ) => {
   // Validate IDs
   if (!mongoose.Types.ObjectId.isValid(organizationId)) {
@@ -158,7 +172,7 @@ export const updateComment = async (
   const filter: Record<string, unknown> = {
     _id: commentId,
     organizationId,
-    isDeleted: { $ne: true }
+    isDeleted: { $ne: true },
   };
 
   // Employees can update only their own comments.
@@ -170,18 +184,30 @@ export const updateComment = async (
     filter,
     {
       $set: {
-        message: input.message
-      }
+        message: input.message,
+      },
     },
     {
       new: true,
-      runValidators: true
-    }
+      runValidators: true,
+    },
   ).populate("user", "name email");
 
   if (!comment) {
     throw new AppError("Comment not found", 404);
   }
+
+  await createActivityLog({
+    organizationId,
+    userId,
+    action: "update",
+    resource: "comment",
+    resourceId: comment._id.toString(),
+    description: "Updated a task comment",
+    metadata: {
+      taskId: comment.task.toString(),
+    },
+  });
 
   return comment;
 };
@@ -199,7 +225,7 @@ export const deleteComment = async (
   organizationId: string,
   commentId: string,
   userId: string,
-  role: UserRole
+  role: UserRole,
 ) => {
   // Validate IDs
   if (!mongoose.Types.ObjectId.isValid(organizationId)) {
@@ -218,7 +244,7 @@ export const deleteComment = async (
   const filter: Record<string, unknown> = {
     _id: commentId,
     organizationId,
-    isDeleted: { $ne: true }
+    isDeleted: { $ne: true },
   };
 
   // Employees can delete only their own comments.
@@ -231,18 +257,30 @@ export const deleteComment = async (
     {
       $set: {
         isDeleted: true,
-        deletedAt: new Date()
-      }
+        deletedAt: new Date(),
+      },
     },
     {
       new: true,
-      runValidators: true
-    }
+      runValidators: true,
+    },
   );
 
   if (!comment) {
     throw new AppError("Comment not found", 404);
   }
+
+  await createActivityLog({
+    organizationId,
+    userId,
+    action: "delete",
+    resource: "comment",
+    resourceId: comment._id.toString(),
+    description: "Deleted a task comment",
+    metadata: {
+      taskId: comment.task.toString(),
+    },
+  });
 
   return comment;
 };

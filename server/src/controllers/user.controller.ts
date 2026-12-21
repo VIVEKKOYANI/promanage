@@ -25,6 +25,7 @@ export const createManagerController = async (
 
   const manager = await createManager(
     organizationId,
+    req.user!.id,
     validation.data
   );
 
