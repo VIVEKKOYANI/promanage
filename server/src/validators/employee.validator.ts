@@ -27,3 +27,30 @@ export const createEmployeeSchema = z.object({
 export type CreateEmployeeInput = z.infer<
   typeof createEmployeeSchema
 >;
+
+
+export const updateEmployeeSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Name must be at least 2 characters")
+    .max(100, "Name cannot exceed 100 characters")
+    .optional(),
+
+  email: z
+    .string()
+    .trim()
+    .email("Invalid email address")
+    .max(254)
+    .transform((value) => value.toLowerCase())
+    .optional(),
+
+  isActive: z.boolean().optional()
+}).refine(
+  (data) => Object.keys(data).length > 0,
+  "At least one field is required"
+);
+
+export type UpdateEmployeeInput = z.infer<
+  typeof updateEmployeeSchema
+>;

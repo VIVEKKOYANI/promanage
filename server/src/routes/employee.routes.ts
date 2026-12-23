@@ -4,7 +4,7 @@ import { authenticate } from "../middleware/auth.middleware.js";
 import { authorizeRoles } from "../middleware/authorize.middleware.js";
 import { requireTenant } from "../middleware/tenant.middleware.js";
 
-import { createEmployeeController } from "../controllers/employee.controller.js";
+import { createEmployeeController, getEmployeesController, updateEmployeeController } from "../controllers/employee.controller.js";
 
 const router = Router();
 
@@ -19,6 +19,32 @@ router.post(
   requireTenant,
   authorizeRoles("admin", "manager"),
   createEmployeeController
+);
+
+/**
+ * Get All Employees
+ *
+ * Admin and Manager can view employees.
+ */
+router.get(
+  "/",
+  authenticate,
+  requireTenant,
+  authorizeRoles("admin", "manager"),
+  getEmployeesController
+);
+
+/**
+ * Update Employee
+ *
+ * Only Admin can update employees.
+ */
+router.patch(
+  "/:id",
+  authenticate,
+  requireTenant,
+  authorizeRoles("admin"),
+  updateEmployeeController
 );
 
 export default router;
