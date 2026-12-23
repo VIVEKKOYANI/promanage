@@ -17,7 +17,7 @@ router.post(
   "/",
   authenticate,
   requireTenant,
-  authorizeRoles("admin"),
+  authorizeRoles("admin", "manager"),
   createEmployeeController
 );
 
